@@ -973,6 +973,7 @@ const SCHEDULE_URLS = {
         block1: { dateCol: 0, homeCol: 2, homeScoreCol: 3, awayScoreCol: 4, awayCol: 5 },
         block2: { dateCol: 7, homeCol: 9, homeScoreCol: 10, awayScoreCol: 11, awayCol: 12 }
     },
+    WC2026: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRGHDcX_hIIzPlyqTZhiySqRNTQho5XFkyRaHqHa0tiPDC3D7zO_b3Mud054IRLzPKaHV1cERaYj3w0/pub?gid=1967785362&single=true&output=csv',
 };
 
 
@@ -1700,7 +1701,9 @@ const TOTM_CONFIG = {
         'Matchday 2': { startRow: 222, endRow: 441 },
         'Matchday 1': { startRow: 2, endRow: 221 }
     },
-    UCL: {},
+    UCL: {
+        'Matchday 1': { startRow: 2, endRow: 199 }
+    },
     WC2026: {}
 };
 
@@ -2165,6 +2168,7 @@ async function init() {
     for (let k of keys) {
         // WC2026 uses a block-layout CSV — handle separately
         if (k === 'WC2026') {
+            if (!SCHEDULE_URLS['WC2026']) { continue; }
             await new Promise(res => {
                 Papa.parse(SCHEDULE_URLS['WC2026'], {
                     download: true, header: false,
