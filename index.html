@@ -961,17 +961,15 @@ const SCHEDULE_URLS = {
     MLS: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRGHDcX_hIIzPlyqTZhiySqRNTQho5XFkyRaHqHa0tiPDC3D7zO_b3Mud054IRLzPKaHV1cERaYj3w0/pub?gid=1689966801&single=true&output=csv',
     UCL: {
         url: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSPa0EQR6xx8XBuwpHytVja15wA0OsnqOvcKDGN-3jo4iavF09MyQhdAfpb3qcEKdPpZmZWBcmOEVRv/pub?gid=2140288185&single=true&output=csv',
-        dualBlock: true,
+        dualBlock: false,
         startRow: 2,
-        block1: { dateCol: 0, homeCol: 2, homeScoreCol: 3, awayScoreCol: 4, awayCol: 5 },
-        block2: { dateCol: 7, homeCol: 9, homeScoreCol: 10, awayScoreCol: 11, awayCol: 12 }
+        block1: { dateCol: 0, homeCol: 2, homeScoreCol: 3, awayScoreCol: 4, awayCol: 5 }
     },
     EUROPA: {
         url: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSPa0EQR6xx8XBuwpHytVja15wA0OsnqOvcKDGN-3jo4iavF09MyQhdAfpb3qcEKdPpZmZWBcmOEVRv/pub?gid=2140288185&single=true&output=csv',
-        dualBlock: true,
+        dualBlock: false,
         startRow: 2,
-        block1: { dateCol: 0, homeCol: 2, homeScoreCol: 3, awayScoreCol: 4, awayCol: 5 },
-        block2: { dateCol: 7, homeCol: 9, homeScoreCol: 10, awayScoreCol: 11, awayCol: 12 }
+        block1: { dateCol: 7, homeCol: 9, homeScoreCol: 10, awayScoreCol: 11, awayCol: 12 }
     },
     WC2026: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRGHDcX_hIIzPlyqTZhiySqRNTQho5XFkyRaHqHa0tiPDC3D7zO_b3Mud054IRLzPKaHV1cERaYj3w0/pub?gid=1967785362&single=true&output=csv',
 };
@@ -2197,9 +2195,10 @@ async function init() {
 
         const scheduleConfig = SCHEDULE_URLS[k];
         if (!scheduleConfig) continue;
-        const isDualBlock = typeof scheduleConfig === 'object' && scheduleConfig.dualBlock;
-        const isCustomColumns = typeof scheduleConfig === 'object' && scheduleConfig.url && !isDualBlock;
-        const url = isDualBlock ? scheduleConfig.url : isCustomColumns ? scheduleConfig.url : scheduleConfig;
+        const isDualBlock = typeof scheduleConfig === 'object' && scheduleConfig.block1 && scheduleConfig.dualBlock;
+        const isSingleBlock = typeof scheduleConfig === 'object' && scheduleConfig.block1 && !scheduleConfig.dualBlock;
+        const isCustomColumns = typeof scheduleConfig === 'object' && scheduleConfig.url && scheduleConfig.columns;
+        const url = (isDualBlock || isSingleBlock) ? scheduleConfig.url : isCustomColumns ? scheduleConfig.url : scheduleConfig;
         const colConfig = isCustomColumns ? {
             home: scheduleConfig.columns.home.charCodeAt(0) - 65,
             away: scheduleConfig.columns.away.charCodeAt(0) - 65,
@@ -2208,9 +2207,7 @@ async function init() {
             comp: scheduleConfig.columns.comp ? scheduleConfig.columns.comp.charCodeAt(0) - 65 : 4,
             dateCol: scheduleConfig.columns.dateCol ? scheduleConfig.columns.dateCol.charCodeAt(0) - 65 : 0
         } : null;
-
-        // Handle dual-block format (UCL/EUROPA): two sets of matches per row
-        if (isDualBlock) {
+        if (isDualBlock || isSingleBlock) {
             await new Promise(res => {
                 Papa.parse(scheduleConfig.url, {
                     download: true, header: false,
@@ -2221,22 +2218,21 @@ async function init() {
                             const away = (row[b.awayCol] || '').toString().trim();
                             if (!home || !away) return;
                             const rawDate = (row[b.dateCol] || '').toString().trim();
+                            if (!rawDate) return;
                             const hs = (row[b.homeScoreCol] || '').toString().trim();
                             const as_ = (row[b.awayScoreCol] || '').toString().trim();
                             const score = (hs !== '' && as_ !== '') ? `${hs} - ${as_}` : 'v';
                             let date = null;
-                            if (rawDate) {
-                                const pd = parseSheetDate(rawDate);
-                                if (pd && pd !== 'MATCHDAY_MARKER') date = pd;
-                                else { const nd = new Date(rawDate); if (!isNaN(nd.getTime())) date = new Date(nd.getFullYear(), nd.getMonth(), nd.getDate()); }
-                            }
+                            const pd = parseSheetDate(rawDate);
+                            if (pd && pd !== 'MATCHDAY_MARKER') date = pd;
+                            else { const nd = new Date(rawDate); if (!isNaN(nd.getTime())) date = new Date(nd.getFullYear(), nd.getMonth(), nd.getDate()); }
                             if (!date) return;
                             allMatches.push({ league: k, date, home, away, homeKey: canonicalTeamName(home), awayKey: canonicalTeamName(away), score, comp: '' });
                             dateMap[date.getTime()] = true;
                         };
                         rows.forEach(row => {
                             processBlock(row, scheduleConfig.block1);
-                            processBlock(row, scheduleConfig.block2);
+                            if (isDualBlock && scheduleConfig.block2) processBlock(row, scheduleConfig.block2);
                         });
                         res();
                     },
