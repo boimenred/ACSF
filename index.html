@@ -6380,8 +6380,10 @@ async function viewArticle(articleId) {
         else if (g === 'lb' || g === 'rb') prod = Math.min(8, gpg * 12 + apg * 10 + csg * 3);
         else if (g === 'cb') prod = Math.min(9, gpg * 12 + apg * 8 + csg * 6);
         else if (g === 'gk') prod = Math.min(10, csg * 12);
+        // defenders and keepers get fewer goal/assist chances, so they get a position lift
+        const POS_BOOST = { gk: 10, cb: 8, lb: 7, rb: 7, mid: 2, lw: 0, rw: 0, st: 0 };
         const f = LEAGUE_FACTOR[league] || 0.95;
-        return Math.round(clamp((base + prod) * f, 45, 99));
+        return Math.round(clamp((base + prod + (POS_BOOST[g] || 0)) * f, 45, 99));
     }
 
     // ---------- pool ----------
@@ -6581,6 +6583,13 @@ async function viewArticle(articleId) {
         const s = size || 22;
         return `<img src="${esc(getLogo(team))}" style="width:${s}px;height:${s}px;object-fit:contain;flex-shrink:0;" onerror="this.style.visibility='hidden'">`;
     }
+    function photoHTML(p, size, ring) {
+        let url = '';
+        try { url = (typeof getPlayerPhotoUrl === 'function') ? (getPlayerPhotoUrl(p.name, p.team) || '') : ''; } catch (e) { url = ''; }
+        let ini = '';
+        try { ini = (typeof getInitials === 'function') ? getInitials(p.name) : String(p.name).split(' ').map(x => x[0]).join('').slice(0, 2); } catch (e) { ini = ''; }
+        return `<div style="position:relative;width:${size}px;height:${size}px;border-radius:50%;background:#1f1f23;border:2px solid ${ring || '#3f3f46'};overflow:hidden;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:${Math.round(size / 3)}px;color:#71717a;">${esc(ini)}${url ? `<img src="${esc(url)}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" onerror="this.remove()">` : ''}</div>`;
+    }
     function ovrColor(o) { return o >= 85 ? '#00ff85' : o >= 75 ? '#a3e635' : o >= 65 ? '#fbbf24' : '#f87171'; }
     function lastName(n) { const p = String(n).split(' '); return p.length > 1 ? p.slice(1).join(' ') : n; }
 
@@ -6593,7 +6602,8 @@ async function viewArticle(articleId) {
                 if (p) {
                     return `<div style="width:${opts.small ? 74 : 82}px;text-align:center;">
                         <div style="position:relative;display:inline-block;">
-                            <div style="width:42px;height:42px;border-radius:50%;background:#111;border:2px solid ${ovrColor(p.ovr)};display:flex;align-items:center;justify-content:center;font-weight:900;font-size:15px;color:${ovrColor(p.ovr)};">${p.slotOvr != null ? p.slotOvr : p.ovr}</div>
+                            ${photoHTML(p, 46, ovrColor(p.slotOvr != null ? p.slotOvr : p.ovr))}
+                            <div style="position:absolute;left:-8px;top:-6px;background:#111;border:1px solid ${ovrColor(p.slotOvr != null ? p.slotOvr : p.ovr)};border-radius:8px;padding:0 4px;font-size:10px;font-weight:900;color:${ovrColor(p.slotOvr != null ? p.slotOvr : p.ovr)};">${p.slotOvr != null ? p.slotOvr : p.ovr}</div>
                             <div style="position:absolute;right:-8px;bottom:-4px;background:#fff;border-radius:50%;padding:1px;">${logoImg(p.team, 16)}</div>
                         </div>
                         <div style="font-size:10px;font-weight:800;margin-top:4px;line-height:1.1;">${esc(lastName(p.name))}</div>
@@ -6652,7 +6662,8 @@ async function viewArticle(articleId) {
         const rows = CC.roster.map((p, i) => {
             const eligible = openGroups.has(p.group);
             return `<div onclick="ccPick(${i})" style="display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid #1f1f23;cursor:pointer;opacity:${eligible ? 1 : 0.4};">
-                <div style="width:44px;text-align:center;"><span style="font-size:10px;font-weight:900;background:#27272a;border-radius:6px;padding:3px 6px;">${p.pos}</span></div>
+                ${photoHTML(p, 40, '#3f3f46')}
+                <div style="width:50px;text-align:center;"><span style="font-size:10px;font-weight:900;background:#27272a;border-radius:6px;padding:3px 6px;">${p.pos}</span></div>
                 <div style="flex:1;min-width:0;">
                     <div style="font-weight:800;font-size:13px;">${esc(p.name)}</div>
                     <div style="font-size:10px;color:#71717a;">${p.n} GP · ${p.goals} G · ${p.assists} A${p.group === 'gk' || p.group === 'cb' || p.group === 'lb' || p.group === 'rb' ? ' · ' + p.cs + ' CS' : ''}${p.rating ? ' · ' + Number(p.rating).toFixed(2) + ' avg' : ''}</div>
@@ -6921,7 +6932,7 @@ async function viewArticle(articleId) {
         const scorers = Object.entries(CC.userStats).map(([n, v]) => ({ n, ...v })).sort((a, b) => (b.g * 2 + b.a) - (a.g * 2 + a.a)).slice(0, 5);
         const logRows = CC.log.filter(l => !l.note).map(l => `<div style="display:flex;justify-content:space-between;font-size:12px;padding:6px 0;border-bottom:1px solid #1f1f23;"><span style="color:#a1a1aa;">${esc(l.stage)} vs ${esc(l.opp)}</span><b style="color:${l.us > l.them || (l.us === l.them && l.pens && l.pens[0] > l.pens[1]) ? '#00ff85' : l.us < l.them || (l.pens && l.pens[0] < l.pens[1]) ? '#f87171' : '#fbbf24'}">${l.us} - ${l.them}${l.pens ? ` (p ${l.pens[0]}-${l.pens[1]})` : ''}</b></div>`).join('');
         const draftRows = [...SLOT_IDS].map(id => CC.xi[id]).sort((a, b) => (a.round === '-' ? 99 : a.round) - (b.round === '-' ? 99 : b.round)).map(p => `<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #1f1f23;font-size:12px;">
-            <span style="width:26px;color:#71717a;font-weight:800;">${p.round === '-' ? 'Auto' : 'R' + p.round}</span>${logoImg(p.team, 18)}
+            <span style="width:26px;color:#71717a;font-weight:800;">${p.round === '-' ? 'Auto' : 'R' + p.round}</span>${photoHTML(p, 30, ovrColor(p.ovr))}
             <span style="flex:1;font-weight:700;">${esc(p.name)} <span style="color:#71717a;font-weight:600;">${p.pos}</span></span>
             <span style="color:#71717a;font-size:10px;">${esc(p.team)}</span><b style="color:${ovrColor(p.ovr)};min-width:24px;text-align:right;">${p.ovr}</b></div>`).join('');
         return `<div class="max-w-xl mx-auto">
