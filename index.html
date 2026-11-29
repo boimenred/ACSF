@@ -6228,8 +6228,8 @@ function renderGames() {
             id: 'continental-cup',
             title: 'ACSF Continental Cup',
             tagline: 'Draft your squad. Chase the trophy.',
-            badge: 'COMING SOON',
-            badgeColor: '#fbbf24',
+            badge: 'PLAY NOW',
+            badgeColor: '#00ff85',
             icon: '🏆',
         },
         {
@@ -6250,7 +6250,7 @@ function renderGames() {
             </div>
             <h3 class="text-lg font-black mb-1">${g.title}</h3>
             <div class="text-[12px] text-zinc-500 mb-3">${g.tagline}</div>
-            <div class="text-[10px] text-[#00ff85] font-black mt-3">${g.id === 'build-your-xi' ? 'OPEN BUILDER →' : 'LEARN MORE →'}</div>
+            <div class="text-[10px] text-[#00ff85] font-black mt-3">${g.id === 'build-your-xi' ? 'OPEN BUILDER →' : 'START THE DRAFT →'}</div>
         </div>
     `).join('');
 }
@@ -6268,19 +6268,7 @@ function viewGame(gameId) {
     const content = document.getElementById('gameDetailContent');
 
     if (gameId === 'continental-cup') {
-        content.innerHTML = `
-            <div class="max-w-xl mx-auto text-center py-12">
-                <div class="text-6xl mb-4">🏆</div>
-                <div class="text-[11px] font-black uppercase tracking-wider text-yellow-400 mb-2">Coming Soon</div>
-                <h1 class="text-2xl font-black mb-4">ACSF Continental Cup</h1>
-                <p class="text-zinc-400 text-[14px] leading-relaxed">
-                    Draft your team of ACSF stars and lead them through the Continental Cup.
-                    Build a squad from across the league, manage your roster, and battle
-                    your way through the bracket for glory.
-                </p>
-                <div class="text-[10px] text-zinc-600 mt-6 uppercase font-black tracking-wider">Check back soon for launch details</div>
-            </div>
-        `;
+        if (typeof ccOpen === 'function') ccOpen();
     }
 }
 
@@ -6323,5 +6311,712 @@ async function viewArticle(articleId) {
 }
 </script>
 
+<script>
+/* ===================== ACSF CONTINENTAL CUP ===================== */
+(function () {
+    const root = (typeof window !== 'undefined') ? window : globalThis;
+
+    // ---------- constants ----------
+    const LEAGUES = ['PREM', 'LALIGA', 'MLS'];
+    const LEAGUE_FACTOR = { PREM: 1.0, LALIGA: 0.975, MLS: 0.92 };   // league strength
+    const LEAGUE_LABEL = { PREM: 'PL', LALIGA: 'LL', MLS: 'MLS' };
+    const SL = {
+        GK:  { g: 'gk',  label: 'GK' },
+        LB:  { g: 'lb',  label: 'LB' },
+        CB1: { g: 'cb',  label: 'CB' },
+        CB2: { g: 'cb',  label: 'CB' },
+        RB:  { g: 'rb',  label: 'RB' },
+        CM1: { g: 'mid', label: 'CM/CAM' },
+        CM2: { g: 'mid', label: 'CM/CAM' },
+        CM3: { g: 'mid', label: 'CM/CAM' },
+        LW:  { g: 'lw',  label: 'LW/LM' },
+        RW:  { g: 'rw',  label: 'RW/RM' },
+        ST:  { g: 'st',  label: 'ST' }
+    };
+    const SLOT_IDS = Object.keys(SL);
+    const PITCH_ROWS = [['LW', 'ST', 'RW'], ['CM1', 'CM2', 'CM3'], ['LB', 'CB1', 'CB2', 'RB'], ['GK']];
+    const GROUP_NAMES = ['A', 'B', 'C', 'D'];
+    const FIXTURES = [[[0, 1], [2, 3]], [[0, 2], [1, 3]], [[0, 3], [1, 2]]];
+    const KO_NAMES = ['Quarter-finals', 'Semi-finals', 'Final'];
+
+    const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+    const rnd = Math.random;
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const shuffle = (arr) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+    // ---------- positions ----------
+    function groupOf(pos) {
+        const s = String(pos || '').trim().toLowerCase();
+        if (!s) return null;
+        if (/^(gk|g)$|goal/.test(s)) return 'gk';
+        if (/^(lb|lwb)$|left.?(back|wing.?back)/.test(s)) return 'lb';
+        if (/^(rb|rwb)$|right.?(back|wing.?back)/.test(s)) return 'rb';
+        if (/^cb$|cent(er|re).?(back|half)/.test(s)) return 'cb';
+        if (/^(cm|cdm|cam|dm|am|mf|m)$|mid/.test(s)) {
+            if (/left/.test(s)) return 'lw';
+            if (/right/.test(s)) return 'rw';
+            return 'mid';
+        }
+        if (/^(lw|lm)$|left.?(wing|mid)/.test(s)) return 'lw';
+        if (/^(rw|rm)$|right.?(wing|mid)/.test(s)) return 'rw';
+        if (/^(st|cf|fw|ss|f)$|striker|forward/.test(s)) return 'st';
+        return null;
+    }
+    const GROUP_LABEL = { gk: 'GK', lb: 'LB', rb: 'RB', cb: 'CB', mid: 'CM/CAM', lw: 'LW/LM', rw: 'RW/RM', st: 'ST' };
+
+    // ---------- overall rating ----------
+    // match ratings (sample-size adjusted) + goals / assists / clean sheets per game, then league strength
+    function computeOverall(p, league) {
+        const n = Math.max(1, p.matches || 0);
+        const r = (p.avgRating && p.avgRating > 0) ? p.avgRating : 6.3;
+        const rAdj = (r * n + 6.4 * 3) / (n + 3);
+        const base = 52 + (rAdj - 6.0) * 14;
+        const gpg = (p.goals || 0) / n, apg = (p.assists || 0) / n, csg = (p.cleanSheets || 0) / n;
+        const g = p._g;
+        let prod = 0;
+        if (g === 'st') prod = Math.min(16, gpg * 14 + apg * 7);
+        else if (g === 'lw' || g === 'rw') prod = Math.min(14, gpg * 13 + apg * 10);
+        else if (g === 'mid') prod = Math.min(12, gpg * 12 + apg * 11);
+        else if (g === 'lb' || g === 'rb') prod = Math.min(8, gpg * 12 + apg * 10 + csg * 3);
+        else if (g === 'cb') prod = Math.min(9, gpg * 12 + apg * 8 + csg * 6);
+        else if (g === 'gk') prod = Math.min(10, csg * 12);
+        const f = LEAGUE_FACTOR[league] || 0.95;
+        return Math.round(clamp((base + prod) * f, 45, 99));
+    }
+
+    // ---------- pool ----------
+    async function buildPool() {
+        await Promise.all(LEAGUES.map(l => loadStats(l)));
+        try { if (typeof loadPlayerProfiles === 'function') await loadPlayerProfiles(); } catch (e) { /* optional */ }
+        const teams = {};
+        LEAGUES.forEach(lg => {
+            Object.values((statsData[lg] && statsData[lg].players) || {}).forEach(p => {
+                if (!p || !p.name || !p.team) return;
+                if ((p.matches || 0) < 1) return;
+                let pos = p.position, g = groupOf(pos);
+                if (!g && typeof getPlayerProfile === 'function') {
+                    const pr = getPlayerProfile(p.name);
+                    if (pr && pr.position) { pos = pr.position; g = groupOf(pos); }
+                }
+                if (!g) return;
+                const tk = canonicalTeamName(p.team);
+                const t = teams[tk] || (teams[tk] = { name: tk, league: lg, players: [] });
+                const pl = { name: p.name, team: tk, league: lg, group: g, pos: GROUP_LABEL[g], n: p.matches || 0,
+                    goals: p.goals || 0, assists: p.assists || 0, cs: p.cleanSheets || 0, rating: p.avgRating || 0, _g: g };
+                pl.ovr = computeOverall({ ...p, _g: g }, lg);
+                t.players.push(pl);
+            });
+        });
+        return Object.values(teams).filter(t => t.players.length >= 11);
+    }
+
+    // ---------- lineups / strength ----------
+    function bestXI(team) {
+        const used = new Set(), xi = {};
+        ['GK', 'ST', 'LW', 'RW', 'CB1', 'CB2', 'LB', 'RB', 'CM1', 'CM2', 'CM3'].forEach(id => {
+            const c = team.players.filter(p => !used.has(p) && p.group === SL[id].g).sort((a, b) => b.ovr - a.ovr)[0];
+            if (c) { used.add(c); xi[id] = { ...c, slotOvr: c.ovr }; }
+        });
+        SLOT_IDS.forEach(id => {
+            if (xi[id]) return;
+            const c = team.players.filter(p => !used.has(p) && (id === 'GK' || p.group !== 'gk')).sort((a, b) => b.ovr - a.ovr)[0];
+            if (c) { used.add(c); xi[id] = { ...c, slotOvr: Math.round(c.ovr * (id === 'GK' ? 0.6 : 0.88)) }; }
+            else xi[id] = { name: 'Reserve', team: team.name, league: team.league, group: SL[id].g, pos: SL[id].label, ovr: 55, slotOvr: 55, n: 1, goals: 0, assists: 0, cs: 0, rating: 0 };
+        });
+        return xi;
+    }
+
+    function makeSide(name, league, xi, isUser) {
+        const o = (id) => xi[id].slotOvr != null ? xi[id].slotOvr : xi[id].ovr;
+        const avg = (ids) => ids.reduce((s, id) => s + o(id), 0) / ids.length;
+        const gk = o('GK'), def = avg(['LB', 'CB1', 'CB2', 'RB']), mid = avg(['CM1', 'CM2', 'CM3']);
+        const wing = (o('LW') + o('RW')) / 2, st = o('ST');
+        const side = {
+            name, league, xi, user: !!isUser,
+            att: st * 0.42 + wing * 0.40 + mid * 0.18,
+            mid: mid * 0.70 + wing * 0.12 + def * 0.18,
+            def: def * 0.62 + gk * 0.38,
+            gk,
+            ovr: Math.round(SLOT_IDS.reduce((s, id) => s + o(id), 0) / 11)
+        };
+        return side;
+    }
+
+    // ---------- match simulator ----------
+    const SCORE_W = { ST: 5, LW: 3, RW: 3, CM1: 1.6, CM2: 1.6, CM3: 1.6, LB: 0.5, RB: 0.5, CB1: 0.45, CB2: 0.45, GK: 0 };
+    const ASSIST_W = { ST: 1.3, LW: 3, RW: 3, CM1: 2.3, CM2: 2.3, CM3: 2.3, LB: 1.4, RB: 1.4, CB1: 0.3, CB2: 0.3, GK: 0.05 };
+    const CARD_W = { ST: 0.7, LW: 0.8, RW: 0.8, CM1: 1.3, CM2: 1.3, CM3: 1.3, LB: 1, RB: 1, CB1: 1.1, CB2: 1.1, GK: 0.1 };
+
+    function pickWeighted(items, weightFn) {
+        let tot = 0; const ws = items.map(it => { const w = Math.max(0, weightFn(it)); tot += w; return w; });
+        if (tot <= 0) return null;
+        let r = rnd() * tot;
+        for (let i = 0; i < items.length; i++) { r -= ws[i]; if (r <= 0) return items[i]; }
+        return items[items.length - 1];
+    }
+    function lambdaFor(X, Y) {
+        let l = 1.32 * Math.exp((X.att - Y.def) / 27);
+        const poss = 1 / (1 + Math.exp(-(X.mid - Y.mid) / 13));
+        l *= (0.82 + 0.36 * poss);
+        return clamp(l, 0.25, 3.6);
+    }
+    function takerScore(pl) {
+        return (pl.slotOvr != null ? pl.slotOvr : pl.ovr);
+    }
+
+    // returns { goals:[a,b], events:[], et:boolean, pens:null|{a,b,kicks:[]}, winner:0|1|null }
+    function simMatch(A, B, knockout) {
+        const sides = [A, B];
+        const lam = [lambdaFor(A, B), lambdaFor(B, A)];
+        const st = [{ goals: 0, reds: 0, off: new Set(), yel: {} }, { goals: 0, reds: 0, off: new Set(), yel: {} }];
+        const events = [];
+        const playMinutes = (from, to, extra) => {
+            for (let m = from; m <= to; m++) {
+                const tf = (m <= 15 ? 0.92 : m >= 75 ? 1.12 : 1) * (extra ? 0.9 : 1);
+                const minuteEvents = [];
+                for (let s = 0; s < 2; s++) {
+                    const o = 1 - s;
+                    let l = lam[s] / 90 * tf;
+                    const diff = st[s].goals - st[o].goals;
+                    if (diff < 0 && m > 55) l *= 1 + Math.min(0.3, -diff * 0.1);
+                    if (diff > 0 && m > 65) l *= 0.92;
+                    l *= Math.pow(0.78, st[s].reds) * Math.pow(1.18, st[o].reds);
+                    if (rnd() < l) {
+                        const xi = sides[s].xi;
+                        const ids = SLOT_IDS.filter(id => !st[s].off.has(id));
+                        const sc = pickWeighted(ids, id => SCORE_W[id] * Math.pow(takerScore(xi[id]) / 80, 3) * (1 + (xi[id].goals || 0) / Math.max(1, xi[id].n || 1)));
+                        if (sc) {
+                            let ast = null;
+                            if (rnd() < 0.78) {
+                                ast = pickWeighted(ids.filter(id => id !== sc), id => ASSIST_W[id] * Math.pow(takerScore(xi[id]) / 80, 2) * (1 + (xi[id].assists || 0) / Math.max(1, xi[id].n || 1)));
+                            }
+                            st[s].goals++;
+                            minuteEvents.push({ min: m, type: 'goal', side: s, player: xi[sc].name, slot: sc, assist: ast ? xi[ast].name : null, assistSlot: ast });
+                        }
+                    }
+                    // cards
+                    if (rnd() < 0.0125) {
+                        const xi = sides[s].xi;
+                        const ids = SLOT_IDS.filter(id => !st[s].off.has(id));
+                        const cid = pickWeighted(ids, id => CARD_W[id]);
+                        if (cid) {
+                            st[s].yel[cid] = (st[s].yel[cid] || 0) + 1;
+                            if (st[s].yel[cid] >= 2) {
+                                st[s].off.add(cid); st[s].reds++;
+                                minuteEvents.push({ min: m, type: 'red', side: s, player: xi[cid].name, slot: cid, second: true });
+                            } else minuteEvents.push({ min: m, type: 'yellow', side: s, player: xi[cid].name, slot: cid });
+                        }
+                    } else if (rnd() < 0.0004) {
+                        const xi = sides[s].xi;
+                        const ids = SLOT_IDS.filter(id => !st[s].off.has(id) && id !== 'GK');
+                        const cid = pickWeighted(ids, id => CARD_W[id]);
+                        if (cid) { st[s].off.add(cid); st[s].reds++; minuteEvents.push({ min: m, type: 'red', side: s, player: xi[cid].name, slot: cid }); }
+                    }
+                }
+                minuteEvents.forEach(e => events.push(e));
+            }
+        };
+        playMinutes(1, 90, false);
+        let et = false, pens = null, winner = null;
+        if (st[0].goals !== st[1].goals) winner = st[0].goals > st[1].goals ? 0 : 1;
+        else if (knockout) {
+            et = true;
+            playMinutes(91, 120, true);
+            if (st[0].goals !== st[1].goals) winner = st[0].goals > st[1].goals ? 0 : 1;
+            else { pens = simPens(A, B, st); winner = pens.a > pens.b ? 0 : 1; }
+        }
+        return { goals: [st[0].goals, st[1].goals], events, et, pens, winner };
+    }
+
+    function simPens(A, B, st) {
+        const takers = [A, B].map((S, i) => SLOT_IDS.filter(id => id !== 'GK' && !(st && st[i].off.has(id)))
+            .sort((x, y) => takerScore(S.xi[y]) - takerScore(S.xi[x])).map(id => S.xi[id]));
+        const gkOvr = [takerScore(A.xi.GK), takerScore(B.xi.GK)];
+        const score = [0, 0], kicks = [];
+        const shoot = (s, idx) => {
+            const t = takers[s][idx % takers[s].length];
+            const pr = clamp(0.72 + (takerScore(t) - 72) / 160 - (gkOvr[1 - s] - 72) / 420, 0.55, 0.92);
+            const ok = rnd() < pr;
+            if (ok) score[s]++;
+            kicks.push({ side: s, player: t.name, scored: ok });
+        };
+        for (let i = 0; i < 5; i++) {
+            shoot(0, i);
+            shoot(1, i);
+            const remA = 4 - i, remB = 4 - i;
+            if (score[0] > score[1] + remB || score[1] > score[0] + remA) break;
+        }
+        let k = 5;
+        while (score[0] === score[1] && k < 25) { shoot(0, k); shoot(1, k); k++; }
+        if (score[0] === score[1]) score[rnd() < 0.5 ? 0 : 1]++;
+        return { a: score[0], b: score[1], kicks };
+    }
+
+    // ---------- game state ----------
+    let CC = null;
+    const el = () => document.getElementById('gameDetailContent');
+
+    function newState() {
+        return { phase: 'intro', pool: null, used: new Set(), round: 0, team: null, roster: [], xi: {}, selSlot: null, msg: '',
+            groups: [], md: 0, ko: [], koRound: 0, userSide: null, log: [], userStats: {}, champion: null, userOut: null, live: null, timer: null };
+    }
+
+    function openSlots() { return SLOT_IDS.filter(id => !CC.xi[id]); }
+
+    function assignTeam() {
+        const open = openSlots();
+        if (!open.length) { CC.team = null; return; }
+        const openGroups = new Set(open.map(id => SL[id].g));
+        const cands = CC.pool.filter(t => !CC.used.has(t.name) && t.players.some(p => openGroups.has(p.group)));
+        const t = cands.length ? cands[Math.floor(rnd() * cands.length)] : null;
+        CC.team = t;
+        if (t) {
+            CC.used.add(t.name);
+            CC.roster = t.players.slice().sort((a, b) => b.ovr - a.ovr);
+        }
+    }
+
+    // ---------- UI helpers ----------
+    function logoImg(team, size) {
+        const s = size || 22;
+        return `<img src="${esc(getLogo(team))}" style="width:${s}px;height:${s}px;object-fit:contain;flex-shrink:0;" onerror="this.style.visibility='hidden'">`;
+    }
+    function ovrColor(o) { return o >= 85 ? '#00ff85' : o >= 75 ? '#a3e635' : o >= 65 ? '#fbbf24' : '#f87171'; }
+    function lastName(n) { const p = String(n).split(' '); return p.length > 1 ? p.slice(1).join(' ') : n; }
+
+    function pitchHTML(xi, opts) {
+        opts = opts || {};
+        return `<div style="background:linear-gradient(180deg,#0e3b22,#0a2a18);border:1px solid #1d5a35;border-radius:14px;padding:14px 8px;">` +
+            PITCH_ROWS.map(row => `<div style="display:flex;justify-content:center;gap:8px;margin:${row[0] === 'GK' ? '14px 0 0' : '0 0 14px'};">` + row.map(id => {
+                const p = xi[id];
+                const sel = opts.selectable && CC.selSlot === id;
+                if (p) {
+                    return `<div style="width:${opts.small ? 74 : 82}px;text-align:center;">
+                        <div style="position:relative;display:inline-block;">
+                            <div style="width:42px;height:42px;border-radius:50%;background:#111;border:2px solid ${ovrColor(p.ovr)};display:flex;align-items:center;justify-content:center;font-weight:900;font-size:15px;color:${ovrColor(p.ovr)};">${p.slotOvr != null ? p.slotOvr : p.ovr}</div>
+                            <div style="position:absolute;right:-8px;bottom:-4px;background:#fff;border-radius:50%;padding:1px;">${logoImg(p.team, 16)}</div>
+                        </div>
+                        <div style="font-size:10px;font-weight:800;margin-top:4px;line-height:1.1;">${esc(lastName(p.name))}</div>
+                        <div style="font-size:9px;color:#9ca3af;">${SL[id].label}${p.round ? ' · R' + p.round : ''}</div>
+                    </div>`;
+                }
+                return `<div ${opts.selectable ? `onclick="ccSelectSlot('${id}')"` : ''} style="width:${opts.small ? 74 : 82}px;text-align:center;cursor:${opts.selectable ? 'pointer' : 'default'};">
+                    <div style="width:42px;height:42px;border-radius:50%;border:2px dashed ${sel ? '#00ff85' : '#3f6b50'};background:${sel ? 'rgba(0,255,133,.15)' : 'rgba(0,0,0,.25)'};margin:0 auto;display:flex;align-items:center;justify-content:center;color:${sel ? '#00ff85' : '#6b8f78'};font-size:16px;font-weight:900;">+</div>
+                    <div style="font-size:9px;font-weight:800;margin-top:4px;color:${sel ? '#00ff85' : '#9ca3af'};">${SL[id].label}</div>
+                </div>`;
+            }).join('') + `</div>`).join('') + `</div>`;
+    }
+
+    function btn(label, onclick, primary) {
+        return `<button onclick="${onclick}" class="px-5 py-3 rounded-xl font-black text-[12px] uppercase tracking-wide ${primary ? 'bg-[#00ff85] text-black' : 'bg-zinc-800 text-white'}">${label}</button>`;
+    }
+    function card(inner, extra) { return `<div class="bg-zinc-900/60 border border-zinc-800 rounded-xl p-4 mb-4" style="${extra || ''}">${inner}</div>`; }
+
+    // ---------- render ----------
+    function render() {
+        const c = el(); if (!c || !CC) return;
+        const ph = CC.phase;
+        if (ph === 'intro') c.innerHTML = introHTML();
+        else if (ph === 'loading') c.innerHTML = `<div class="text-center text-zinc-500 py-16">Loading players and teams...</div>`;
+        else if (ph === 'draft') c.innerHTML = draftHTML();
+        else if (ph === 'draftdone') c.innerHTML = draftDoneHTML();
+        else if (ph === 'groups') c.innerHTML = groupsHTML();
+        else if (ph === 'live') c.innerHTML = liveHTML();
+        else if (ph === 'ko') c.innerHTML = koHTML();
+        else if (ph === 'summary') c.innerHTML = summaryHTML();
+        window.scrollTo && window.scrollTo(0, 0);
+    }
+
+    function introHTML() {
+        return `<div class="max-w-xl mx-auto text-center py-6">
+            <div class="text-6xl mb-3">🏆</div>
+            <h1 class="text-2xl font-black mb-2">ACSF Continental Cup</h1>
+            <p class="text-zinc-400 text-[13px] leading-relaxed mb-5">Draft an XI from teams across the Premier League, La Liga and MLS, then take them through a four-group Continental Cup.</p>
+            <div class="text-left bg-zinc-900/60 border border-zinc-800 rounded-xl p-4 text-[12px] text-zinc-300 leading-relaxed mb-6">
+                <div class="font-black text-[#00ff85] text-[11px] uppercase mb-2">How it works</div>
+                <div class="mb-1">1. <b>11-round draft.</b> Each round you're given a random team (no repeats) and pick one of its players.</div>
+                <div class="mb-1">2. <b>Positions matter.</b> Slots: GK, LB, CB, CB, RB, 3× CM/CAM, LW/LM, RW/RM, ST. A player can only fill a slot that matches his main position, otherwise the pick is rejected.</div>
+                <div class="mb-1">3. <b>Overalls</b> come from match ratings, goals, assists and clean sheets, adjusted for league strength.</div>
+                <div class="mb-1">4. <b>Group stage.</b> Four groups of four, three 90-minute games each. Top two go through.</div>
+                <div>5. <b>Knockouts.</b> Quarter-finals, semi-finals and the final, with extra time and penalties if needed.</div>
+            </div>
+            ${btn('Start Draft', 'ccStart()', true)}
+        </div>`;
+    }
+
+    function draftHTML() {
+        const t = CC.team;
+        const open = openSlots();
+        const openGroups = new Set(open.map(id => SL[id].g));
+        const msg = CC.msg ? `<div style="background:rgba(239,68,68,.12);border:1px solid #ef4444;color:#fca5a5;border-radius:10px;padding:10px 12px;font-size:12px;font-weight:700;margin-bottom:12px;">${esc(CC.msg)}</div>` : '';
+        const rows = CC.roster.map((p, i) => {
+            const eligible = openGroups.has(p.group);
+            return `<div onclick="ccPick(${i})" style="display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid #1f1f23;cursor:pointer;opacity:${eligible ? 1 : 0.4};">
+                <div style="width:44px;text-align:center;"><span style="font-size:10px;font-weight:900;background:#27272a;border-radius:6px;padding:3px 6px;">${p.pos}</span></div>
+                <div style="flex:1;min-width:0;">
+                    <div style="font-weight:800;font-size:13px;">${esc(p.name)}</div>
+                    <div style="font-size:10px;color:#71717a;">${p.n} GP · ${p.goals} G · ${p.assists} A${p.group === 'gk' || p.group === 'cb' || p.group === 'lb' || p.group === 'rb' ? ' · ' + p.cs + ' CS' : ''}${p.rating ? ' · ' + Number(p.rating).toFixed(2) + ' avg' : ''}</div>
+                </div>
+                <div style="font-weight:900;font-size:18px;color:${ovrColor(p.ovr)};min-width:34px;text-align:right;">${p.ovr}</div>
+            </div>`;
+        }).join('');
+        return `<div class="max-w-xl mx-auto">
+            <div class="flex items-center justify-between mb-3">
+                <div class="text-[11px] font-black uppercase text-zinc-500">Draft · Round ${CC.round} of 11</div>
+                <div class="text-[11px] font-black text-[#00ff85]">${11 - open.length}/11 picked</div>
+            </div>
+            <div style="height:6px;background:#27272a;border-radius:99px;margin-bottom:14px;"><div style="height:6px;background:#00ff85;border-radius:99px;width:${((11 - open.length) / 11) * 100}%;"></div></div>
+            ${msg}
+            ${card(`<div style="display:flex;align-items:center;gap:12px;">${logoImg(t.name, 44)}<div><div style="font-size:18px;font-weight:900;">${esc(t.name)}</div><div style="font-size:11px;color:#71717a;">${LEAGUE_LABEL[t.league]} · pick one player</div></div></div>`)}
+            <div class="text-[10px] text-zinc-500 mb-2">Tap a slot first to target it (wrong position gets rejected), or just tap a player to place him automatically.</div>
+            ${pitchHTML(CC.xi, { selectable: true })}
+            <div class="bg-zinc-900/60 border border-zinc-800 rounded-xl px-3 mt-4">${rows}</div>
+        </div>`;
+    }
+
+    function teamRating() { const s = makeSide('You', '', CC.xi, true); return s; }
+
+    function draftDoneHTML() {
+        const s = teamRating();
+        return `<div class="max-w-xl mx-auto text-center">
+            <div class="text-[11px] font-black uppercase text-[#00ff85] mb-1">Draft complete</div>
+            <h2 class="text-2xl font-black mb-1">Your XI</h2>
+            <div class="text-zinc-400 text-[12px] mb-4">Team overall <b style="color:${ovrColor(s.ovr)}">${s.ovr}</b> · ATT ${Math.round(s.att)} · MID ${Math.round(s.mid)} · DEF ${Math.round(s.def)}</div>
+            ${pitchHTML(CC.xi, {})}
+            <div class="mt-5">${btn('Draw the groups', 'ccDrawGroups()', true)}</div>
+        </div>`;
+    }
+
+    // ---------- group stage ----------
+    function newTable(teams) { return teams.map(t => ({ t, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 })); }
+    function sortTable(rows) {
+        return rows.slice().sort((a, b) => b.pts - a.pts || (b.gf - b.ga) - (a.gf - a.ga) || b.gf - a.gf || (b.t.ovr - a.t.ovr) || String(a.t.name).localeCompare(b.t.name));
+    }
+    function applyResult(grp, i, j, res) {
+        const a = grp.table[i], b = grp.table[j];
+        a.p++; b.p++; a.gf += res.goals[0]; a.ga += res.goals[1]; b.gf += res.goals[1]; b.ga += res.goals[0];
+        if (res.goals[0] > res.goals[1]) { a.w++; b.l++; a.pts += 3; }
+        else if (res.goals[0] < res.goals[1]) { b.w++; a.l++; b.pts += 3; }
+        else { a.d++; b.d++; a.pts++; b.pts++; }
+    }
+
+    function drawGroups() {
+        const user = makeSide('Your XI', '', CC.xi, true);
+        CC.userSide = user;
+        const aiTeams = shuffle(CC.pool).slice(0, 15).map(t => makeSide(t.name, t.league, bestXI(t), false));
+        const all = [user, ...aiTeams];
+        const teamsPer = [all.slice(0, 4), all.slice(4, 8), all.slice(8, 12), all.slice(12, 16)];
+        // keep user in group A at slot 0, shuffle the AI ones inside each group
+        CC.groups = teamsPer.map((tm, gi) => {
+            const arr = gi === 0 ? [tm[0], ...shuffle(tm.slice(1))] : shuffle(tm);
+            return { name: GROUP_NAMES[gi], teams: arr, table: newTable(arr), results: [] };
+        });
+        CC.md = 0; CC.log = []; CC.ko = []; CC.koRound = 0; CC.userOut = null; CC.champion = null;
+        CC.phase = 'groups';
+        render();
+    }
+
+    function recordUserStats(side, res, userIdx) {
+        res.events.forEach(e => {
+            if (e.side !== userIdx) return;
+            if (e.type === 'goal') {
+                const s = CC.userStats[e.player] || (CC.userStats[e.player] = { g: 0, a: 0 });
+                s.g++;
+                if (e.assist) { const t = CC.userStats[e.assist] || (CC.userStats[e.assist] = { g: 0, a: 0 }); t.a++; }
+            }
+        });
+    }
+
+    // plays the next group matchday: user match is animated, everything else simulated instantly
+    function playGroupMD() {
+        const md = CC.md;
+        const pending = [];
+        CC.groups.forEach((g, gi) => {
+            FIXTURES[md].forEach(([i, j]) => {
+                const A = g.teams[i], B = g.teams[j];
+                const res = simMatch(A, B, false);
+                pending.push({ gi, i, j, A, B, res });
+            });
+        });
+        const mine = pending.find(m => m.A.user || m.B.user);
+        pending.forEach(m => { applyResult(CC.groups[m.gi], m.i, m.j, m.res); CC.groups[m.gi].results.push({ md, A: m.A.name, B: m.B.name, g: m.res.goals }); });
+        const userIdx = mine.A.user ? 0 : 1;
+        recordUserStats(CC.userSide, mine.res, userIdx);
+        const opp = userIdx === 0 ? mine.B : mine.A;
+        CC.log.push({ stage: `Group A · Matchday ${md + 1}`, opp: opp.name, us: mine.res.goals[userIdx], them: mine.res.goals[1 - userIdx], pens: null });
+        startLive(mine.A, mine.B, mine.res, `Group A · Matchday ${md + 1}`, () => {
+            CC.md++;
+            if (CC.md >= 3) buildKO();
+            CC.phase = CC.md >= 3 ? 'ko' : 'groups';
+            if (CC.md >= 3 && CC.userOut) CC.phase = 'ko';
+            render();
+        });
+    }
+
+    function groupsHTML() {
+        const md = CC.md;
+        const tables = CC.groups.map(g => {
+            const rows = sortTable(g.table);
+            return `<div class="bg-zinc-900/60 border border-zinc-800 rounded-xl p-3 mb-3">
+                <div class="text-[11px] font-black uppercase text-zinc-500 mb-2">Group ${g.name}</div>
+                <table style="width:100%;font-size:12px;border-collapse:collapse;">
+                    <tr style="color:#71717a;font-size:10px;text-transform:uppercase;"><td></td><td></td><td style="text-align:center;">P</td><td style="text-align:center;">W</td><td style="text-align:center;">D</td><td style="text-align:center;">L</td><td style="text-align:center;">GD</td><td style="text-align:center;">Pts</td></tr>
+                    ${rows.map((r, idx) => `<tr style="border-top:1px solid #1f1f23;${r.t.user ? 'background:rgba(0,255,133,.08);' : ''}">
+                        <td style="padding:6px 4px;color:#71717a;width:18px;">${idx + 1}</td>
+                        <td style="padding:6px 0;"><div style="display:flex;align-items:center;gap:6px;">${r.t.user ? '<span style="font-size:14px;">⭐</span>' : logoImg(r.t.name, 18)}<span style="font-weight:${r.t.user ? 900 : 700};">${esc(r.t.name)}</span><span style="font-size:9px;color:#71717a;">${r.t.ovr}</span></div></td>
+                        <td style="text-align:center;">${r.p}</td><td style="text-align:center;">${r.w}</td><td style="text-align:center;">${r.d}</td><td style="text-align:center;">${r.l}</td>
+                        <td style="text-align:center;">${r.gf - r.ga > 0 ? '+' : ''}${r.gf - r.ga}</td><td style="text-align:center;font-weight:900;">${r.pts}</td></tr>`).join('')}
+                </table>
+            </div>`;
+        }).join('');
+        const next = FIXTURES[md] ? (() => { const g = CC.groups[0]; const f = FIXTURES[md].find(([i, j]) => i === 0 || j === 0); const o = g.teams[f[0] === 0 ? f[1] : f[0]]; return o; })() : null;
+        const logRows = CC.log.map(l => `<div style="display:flex;justify-content:space-between;font-size:12px;padding:6px 0;border-bottom:1px solid #1f1f23;"><span style="color:#a1a1aa;">${esc(l.stage)} vs ${esc(l.opp)}</span><b style="color:${l.us > l.them ? '#00ff85' : l.us < l.them ? '#f87171' : '#fbbf24'}">${l.us} - ${l.them}</b></div>`).join('');
+        return `<div class="max-w-xl mx-auto">
+            <div class="text-center mb-4"><div class="text-[11px] font-black uppercase text-[#00ff85]">Group stage</div><h2 class="text-xl font-black">Matchday ${Math.min(3, md + 1)} of 3</h2></div>
+            ${next ? card(`<div style="text-align:center;"><div class="text-[10px] uppercase text-zinc-500 font-black mb-2">Your next match</div><div style="display:flex;justify-content:center;align-items:center;gap:14px;font-weight:900;"><span>⭐ Your XI <span style="color:${ovrColor(CC.userSide.ovr)}">${CC.userSide.ovr}</span></span><span style="color:#71717a;">vs</span><span style="display:flex;align-items:center;gap:6px;">${logoImg(next.name, 22)}${esc(next.name)} <span style="color:${ovrColor(next.ovr)}">${next.ovr}</span></span></div></div>`) : ''}
+            <div class="text-center mb-4">${btn('Play matchday ' + (md + 1), 'ccPlayGroupMD()', true)}</div>
+            ${tables}
+            ${logRows ? card(`<div class="text-[10px] uppercase text-zinc-500 font-black mb-1">Your results</div>${logRows}`) : ''}
+        </div>`;
+    }
+
+    // ---------- live match view ----------
+    function startLive(A, B, res, stage, done) {
+        CC.live = { A, B, res, stage, done, minute: 0, shown: [], finished: false, maxMin: res.et ? 120 : 90 };
+        CC.phase = 'live';
+        render();
+        updateLive();
+        clearInterval(CC.timer);
+        CC.timer = setInterval(() => {
+            const L = CC.live; if (!L) { clearInterval(CC.timer); return; }
+            L.minute++;
+            if (L.minute >= L.maxMin) { clearInterval(CC.timer); L.minute = L.maxMin; L.finished = true; }
+            updateLive();
+        }, 75);
+    }
+    function liveScore(L) {
+        const g = [0, 0];
+        L.res.events.forEach(e => { if (e.type === 'goal' && e.min <= L.minute) g[e.side]++; });
+        return g;
+    }
+    function evHTML(L) {
+        const evs = L.res.events.filter(e => e.min <= L.minute).slice().reverse();
+        return evs.map(e => {
+            const name = e.side === 0 ? L.A.name : L.B.name;
+            if (e.type === 'goal') return `<div style="padding:7px 0;border-bottom:1px solid #1f1f23;font-size:12px;display:flex;gap:8px;${e.side === 1 ? 'flex-direction:row-reverse;text-align:right;' : ''}"><span style="color:#71717a;width:32px;">${e.min}'</span><span>⚽ <b>${esc(e.player)}</b>${e.assist ? ` <span style="color:#71717a;">(${esc(e.assist)})</span>` : ''}</span></div>`;
+            if (e.type === 'yellow') return `<div style="padding:5px 0;font-size:11px;color:#a1a1aa;display:flex;gap:8px;${e.side === 1 ? 'flex-direction:row-reverse;text-align:right;' : ''}"><span style="width:32px;">${e.min}'</span><span>🟨 ${esc(e.player)}</span></div>`;
+            return `<div style="padding:5px 0;font-size:11px;color:#f87171;display:flex;gap:8px;${e.side === 1 ? 'flex-direction:row-reverse;text-align:right;' : ''}"><span style="width:32px;">${e.min}'</span><span>🟥 ${esc(e.player)}${e.second ? ' (2nd yellow)' : ''}</span></div>`;
+        }).join('') || '<div style="color:#52525b;font-size:12px;padding:10px 0;text-align:center;">Kick-off...</div>';
+    }
+    function liveHTML() {
+        const L = CC.live;
+        return `<div class="max-w-xl mx-auto">
+            <div class="text-center text-[11px] font-black uppercase text-zinc-500 mb-2">${esc(L.stage)}</div>
+            <div class="bg-zinc-900/60 border border-zinc-800 rounded-xl p-4 mb-3">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                    <div style="flex:1;text-align:center;">${L.A.user ? '<div style="font-size:30px;">⭐</div>' : logoImg(L.A.name, 40)}<div style="font-weight:900;font-size:13px;margin-top:4px;">${esc(L.A.name)}</div><div style="font-size:10px;color:${ovrColor(L.A.ovr)};">OVR ${L.A.ovr}</div></div>
+                    <div style="text-align:center;min-width:90px;"><div id="ccScore" style="font-size:34px;font-weight:900;"></div><div id="ccClock" style="font-size:12px;color:#00ff85;font-weight:900;"></div></div>
+                    <div style="flex:1;text-align:center;">${L.B.user ? '<div style="font-size:30px;">⭐</div>' : logoImg(L.B.name, 40)}<div style="font-weight:900;font-size:13px;margin-top:4px;">${esc(L.B.name)}</div><div style="font-size:10px;color:${ovrColor(L.B.ovr)};">OVR ${L.B.ovr}</div></div>
+                </div>
+            </div>
+            <div id="ccFeed" class="bg-zinc-900/60 border border-zinc-800 rounded-xl px-3 py-1 mb-3" style="min-height:120px;"></div>
+            <div id="ccLiveBtn" class="text-center"></div>
+        </div>`;
+    }
+    function updateLive() {
+        const L = CC.live; if (!L) return;
+        const sc = document.getElementById('ccScore'); if (!sc) return;
+        const g = liveScore(L);
+        sc.textContent = `${g[0]} - ${g[1]}`;
+        const clk = document.getElementById('ccClock');
+        clk.textContent = L.finished ? (L.res.pens ? 'FT · PENS' : L.res.et ? 'AET' : 'FULL TIME') : (L.minute > 90 ? `ET ${L.minute}'` : `${L.minute}'`);
+        document.getElementById('ccFeed').innerHTML = evHTML(L) + (L.finished && L.res.pens ? `<div style="padding:10px 0;font-size:12px;text-align:center;font-weight:800;">Penalties: ${L.res.pens.a} - ${L.res.pens.b}</div>` : '');
+        document.getElementById('ccLiveBtn').innerHTML = L.finished ? btn('Continue', 'ccLiveContinue()', true) : btn('Skip to full time', 'ccLiveSkip()', false);
+    }
+    root.ccLiveSkip = function () { const L = CC.live; if (!L) return; clearInterval(CC.timer); L.minute = L.maxMin; L.finished = true; updateLive(); };
+    root.ccLiveContinue = function () { const L = CC.live; if (!L) return; clearInterval(CC.timer); CC.live = null; L.done(); };
+
+    // ---------- knockouts ----------
+    function qualifiers() {
+        return CC.groups.map(g => sortTable(g.table).map(r => r.t));
+    }
+    function buildKO() {
+        const q = qualifiers(); // q[g][0..3]
+        const userQual = q[0].slice(0, 2).some(t => t.user);
+        const m = (a, b) => ({ A: a, B: b, res: null, winner: null });
+        CC.ko = [
+            { name: KO_NAMES[0], matches: [m(q[0][0], q[1][1]), m(q[2][0], q[3][1]), m(q[1][0], q[0][1]), m(q[3][0], q[2][1])] },
+            { name: KO_NAMES[1], matches: [m(null, null), m(null, null)] },
+            { name: KO_NAMES[2], matches: [m(null, null)] }
+        ];
+        CC.koRound = 0;
+        if (!userQual) CC.userOut = 'Group stage';
+        CC.log.push({ stage: 'Group stage', opp: userQual ? 'Qualified for the knockouts' : 'Eliminated', us: null, them: null, note: true });
+    }
+
+    function koSideLabel(s) { return s ? `${s.user ? '⭐ ' : ''}${esc(s.name)}` : 'TBD'; }
+    function koHTML() {
+        const rounds = CC.ko.map((r, ri) => `<div class="bg-zinc-900/60 border border-zinc-800 rounded-xl p-3 mb-3">
+            <div class="text-[11px] font-black uppercase mb-2" style="color:${ri === CC.koRound ? '#00ff85' : '#71717a'};">${r.name}</div>
+            ${r.matches.map(mt => {
+                const sc = mt.res ? `${mt.res.goals[0]} - ${mt.res.goals[1]}${mt.res.pens ? ` <span style="font-size:10px;color:#a1a1aa;">(p ${mt.res.pens.a}-${mt.res.pens.b})</span>` : mt.res.et ? ' <span style="font-size:10px;color:#a1a1aa;">(aet)</span>' : ''}` : 'v';
+                const w = mt.winner;
+                const isUser = (mt.A && mt.A.user) || (mt.B && mt.B.user);
+                return `<div style="display:flex;align-items:center;gap:8px;padding:8px 6px;border-radius:8px;margin-bottom:4px;${isUser ? 'background:rgba(0,255,133,.08);' : 'background:#111114;'}">
+                    <div style="flex:1;display:flex;align-items:center;gap:6px;justify-content:flex-end;text-align:right;font-size:12px;font-weight:${w === 0 ? 900 : 600};color:${w === 1 ? '#71717a' : '#fff'};">${koSideLabel(mt.A)} ${mt.A && !mt.A.user ? logoImg(mt.A.name, 18) : ''}</div>
+                    <div style="min-width:64px;text-align:center;font-weight:900;font-size:13px;">${sc}</div>
+                    <div style="flex:1;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:${w === 1 ? 900 : 600};color:${w === 0 ? '#71717a' : '#fff'};">${mt.B && !mt.B.user ? logoImg(mt.B.name, 18) : ''} ${koSideLabel(mt.B)}</div>
+                </div>`;
+            }).join('')}
+        </div>`).join('');
+        const over = CC.koRound >= 3;
+        let action;
+        if (over) action = btn('See final summary', 'ccFinish()', true);
+        else if (CC.userOut) action = `<div class="text-[12px] text-zinc-400 mb-3">Your run ended in the ${esc(CC.userOut)}.</div>` + btn('Simulate rest of tournament', 'ccSimRest()', true);
+        else action = btn('Play ' + CC.ko[CC.koRound].name.toLowerCase(), 'ccPlayKO()', true);
+        return `<div class="max-w-xl mx-auto">
+            <div class="text-center mb-4"><div class="text-[11px] font-black uppercase text-[#00ff85]">Knockout stage</div><h2 class="text-xl font-black">${over ? 'Tournament complete' : CC.ko[CC.koRound].name}</h2>${over && CC.champion ? `<div class="mt-2 text-[13px]">🏆 Champions: <b>${koSideLabel(CC.champion)}</b></div>` : ''}</div>
+            <div class="text-center mb-4">${action}</div>
+            ${rounds}
+        </div>`;
+    }
+
+    function fillNextRound(ri) {
+        const cur = CC.ko[ri], nxt = CC.ko[ri + 1];
+        if (!nxt) return;
+        nxt.matches.forEach((mt, k) => { mt.A = cur.matches[k * 2].winner === null ? null : (cur.matches[k * 2].winner === 0 ? cur.matches[k * 2].A : cur.matches[k * 2].B);
+            mt.B = cur.matches[k * 2 + 1].winner === null ? null : (cur.matches[k * 2 + 1].winner === 0 ? cur.matches[k * 2 + 1].A : cur.matches[k * 2 + 1].B); });
+    }
+    function winnerSide(mt) { return mt.winner === 0 ? mt.A : mt.B; }
+
+    function simKORound(animateUser) {
+        const ri = CC.koRound;
+        const round = CC.ko[ri];
+        let mine = null;
+        round.matches.forEach(mt => {
+            mt.res = simMatch(mt.A, mt.B, true);
+            mt.winner = mt.res.winner;
+            if (mt.A.user || mt.B.user) mine = mt;
+        });
+        if (mine) {
+            const userIdx = mine.A.user ? 0 : 1;
+            recordUserStats(CC.userSide, mine.res, userIdx);
+            const opp = userIdx === 0 ? mine.B : mine.A;
+            CC.log.push({ stage: round.name, opp: opp.name, us: mine.res.goals[userIdx], them: mine.res.goals[1 - userIdx], pens: mine.res.pens ? (userIdx === 0 ? [mine.res.pens.a, mine.res.pens.b] : [mine.res.pens.b, mine.res.pens.a]) : null });
+            if (mine.winner !== userIdx) CC.userOut = round.name;
+        }
+        fillNextRound(ri);
+        CC.koRound++;
+        if (CC.koRound >= 3) CC.champion = winnerSide(CC.ko[2].matches[0]);
+        return mine;
+    }
+
+    // ---------- summary ----------
+    function finishTournament() { CC.phase = 'summary'; render(); }
+
+    function summaryHTML() {
+        const s = CC.userSide || teamRating();
+        const champ = CC.champion && CC.champion.user;
+        const result = champ ? '🏆 Continental Cup Champions' : CC.userOut ? `Eliminated · ${CC.userOut}` : 'Completed';
+        const scorers = Object.entries(CC.userStats).map(([n, v]) => ({ n, ...v })).sort((a, b) => (b.g * 2 + b.a) - (a.g * 2 + a.a)).slice(0, 5);
+        const logRows = CC.log.filter(l => !l.note).map(l => `<div style="display:flex;justify-content:space-between;font-size:12px;padding:6px 0;border-bottom:1px solid #1f1f23;"><span style="color:#a1a1aa;">${esc(l.stage)} vs ${esc(l.opp)}</span><b style="color:${l.us > l.them || (l.us === l.them && l.pens && l.pens[0] > l.pens[1]) ? '#00ff85' : l.us < l.them || (l.pens && l.pens[0] < l.pens[1]) ? '#f87171' : '#fbbf24'}">${l.us} - ${l.them}${l.pens ? ` (p ${l.pens[0]}-${l.pens[1]})` : ''}</b></div>`).join('');
+        const draftRows = [...SLOT_IDS].map(id => CC.xi[id]).sort((a, b) => (a.round === '-' ? 99 : a.round) - (b.round === '-' ? 99 : b.round)).map(p => `<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #1f1f23;font-size:12px;">
+            <span style="width:26px;color:#71717a;font-weight:800;">${p.round === '-' ? 'Auto' : 'R' + p.round}</span>${logoImg(p.team, 18)}
+            <span style="flex:1;font-weight:700;">${esc(p.name)} <span style="color:#71717a;font-weight:600;">${p.pos}</span></span>
+            <span style="color:#71717a;font-size:10px;">${esc(p.team)}</span><b style="color:${ovrColor(p.ovr)};min-width:24px;text-align:right;">${p.ovr}</b></div>`).join('');
+        return `<div class="max-w-xl mx-auto">
+            <div class="text-center mb-4">
+                <div class="text-5xl mb-2">${champ ? '🏆' : '📋'}</div>
+                <div class="text-[11px] font-black uppercase text-[#00ff85]">Final summary</div>
+                <h2 class="text-2xl font-black">${result}</h2>
+                ${CC.champion && !champ ? `<div class="text-[12px] text-zinc-400 mt-1">Winners: ${koSideLabel(CC.champion)}</div>` : ''}
+                <div class="text-zinc-400 text-[12px] mt-2">Team overall <b style="color:${ovrColor(s.ovr)}">${s.ovr}</b> · ATT ${Math.round(s.att)} · MID ${Math.round(s.mid)} · DEF ${Math.round(s.def)}</div>
+            </div>
+            ${pitchHTML(CC.xi, {})}
+            ${card(`<div class="text-[10px] uppercase text-zinc-500 font-black mb-1">Draft recap</div>${draftRows}`, 'margin-top:16px;')}
+            ${logRows ? card(`<div class="text-[10px] uppercase text-zinc-500 font-black mb-1">Tournament results</div>${logRows}`) : ''}
+            ${scorers.length ? card(`<div class="text-[10px] uppercase text-zinc-500 font-black mb-1">Top performers</div>${scorers.map(x => `<div style="display:flex;justify-content:space-between;font-size:12px;padding:6px 0;border-bottom:1px solid #1f1f23;"><span style="font-weight:700;">${esc(x.n)}</span><span style="color:#a1a1aa;">${x.g} G · ${x.a} A</span></div>`).join('')}`) : ''}
+            <div class="text-center mt-2">${btn('Play again', 'ccRestart()', true)}</div>
+        </div>`;
+    }
+
+    // ---------- public handlers ----------
+    root.ccOpen = function () {
+        if (!CC || CC.phase === 'summary') CC = newState();
+        else clearInterval(CC.timer);
+        if (CC.phase === 'live' && CC.live) { // left mid-match: finish it and move on
+            const L = CC.live; CC.live = null; L.done(); return;
+        }
+        render();
+    };
+    root.ccRestart = function () { if (CC) clearInterval(CC.timer); CC = newState(); render(); };
+    root.ccStart = async function () {
+        CC.phase = 'loading'; render();
+        try { CC.pool = await buildPool(); } catch (e) { CC.pool = []; }
+        if (!CC.pool || CC.pool.length < 16) {
+            CC.phase = 'intro';
+            el().innerHTML = `<div class="text-center text-zinc-400 py-12 text-[13px]">Not enough player data loaded yet to run the draft (need at least 16 teams with rated players).<br><br>${btn('Back', 'ccRestart()', false)}</div>`;
+            return;
+        }
+        CC.used = new Set(); CC.xi = {}; CC.round = 1; CC.msg = ''; CC.selSlot = null;
+        assignTeam();
+        CC.phase = 'draft'; render();
+    };
+    root.ccSelectSlot = function (id) {
+        if (CC.phase !== 'draft' || CC.xi[id]) return;
+        CC.selSlot = CC.selSlot === id ? null : id; CC.msg = ''; render();
+    };
+    root.ccPick = function (i) {
+        if (CC.phase !== 'draft') return;
+        const p = CC.roster[i]; if (!p) return;
+        let slot = CC.selSlot;
+        if (slot) {
+            if (SL[slot].g !== p.group) {
+                CC.msg = `Rejected: ${p.name} is a ${p.pos}, he can't be drafted at ${SL[slot].label}.`;
+                render(); return;
+            }
+        } else {
+            slot = SLOT_IDS.find(id => !CC.xi[id] && SL[id].g === p.group);
+            if (!slot) {
+                CC.msg = `Rejected: ${p.name} is a ${p.pos} and you have no open ${p.pos} slot left.`;
+                render(); return;
+            }
+        }
+        CC.xi[slot] = { ...p, slotOvr: p.ovr, round: CC.round };
+        CC.selSlot = null; CC.msg = '';
+        if (openSlots().length === 0) { CC.phase = 'draftdone'; render(); return; }
+        CC.round++;
+        assignTeam();
+        if (!CC.team) {
+            // no unused team can supply any open slot: auto-fill the rest with the best available players
+            const taken = new Set(Object.values(CC.xi).map(p => p.name));
+            openSlots().forEach(id => {
+                let best = null;
+                CC.pool.forEach(t => t.players.forEach(pl => { if (pl.group === SL[id].g && !taken.has(pl.name) && (!best || pl.ovr > best.ovr)) best = pl; }));
+                if (best) { taken.add(best.name); CC.xi[id] = { ...best, slotOvr: best.ovr, round: '-' }; }
+                else CC.xi[id] = { name: 'Reserve', team: '', league: '', group: SL[id].g, pos: SL[id].label, ovr: 55, slotOvr: 55, round: '-', n: 1, goals: 0, assists: 0, cs: 0, rating: 0 };
+            });
+            CC.phase = 'draftdone';
+        }
+        render();
+    };
+    root.ccDrawGroups = drawGroups;
+    root.ccPlayGroupMD = playGroupMD;
+    root.ccPlayKO = function () {
+        const ri = CC.koRound;
+        const mine = simKORound(true);
+        if (mine) {
+            const userIdx = mine.A.user ? 0 : 1;
+            startLive(mine.A, mine.B, mine.res, CC.ko[ri].name, () => { CC.phase = 'ko'; render(); });
+        } else { CC.phase = 'ko'; render(); }
+    };
+    root.ccSimRest = function () { while (CC.koRound < 3) simKORound(false); CC.phase = 'ko'; render(); };
+    root.ccFinish = finishTournament;
+
+    // exposed for testing
+    root.__ccTest = { groupOf, computeOverall, buildPool, bestXI, makeSide, simMatch, simPens, SL, SLOT_IDS, lambdaFor };
+})();
+
+</script>
 </body>
 </html>
