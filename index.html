@@ -198,7 +198,7 @@
             <h1 class="text-xl font-black italic uppercase cursor-pointer select-none" onclick="switchTab('hub'); jumpToToday();" style="white-space:nowrap;">Score<span class="text-[#00ff85]">Hub</span></h1>
             <div style="position:relative;">
                 <input type="text" id="globalSearch" class="header-search-input" placeholder="Search teams or players..." onkeyup="searchPlayer(event)" oninput="queueSuggestions('globalSearch', 'globalSearchSuggestions')" onfocus="queueSuggestions('globalSearch', 'globalSearchSuggestions')">
-                <div id="globalSearchSuggestions" class="search-suggestions hidden" style="top:44px; left:0;"></div>
+                <div id="globalSearchSuggestions" class="search-suggestions hidden" style="position:absolute; top:calc(100% + 6px); right:0; left:auto;"></div>
             </div>
         </div>
     </header>
@@ -5512,7 +5512,7 @@ async function renderLeagueTabContent(tab, league) {
         return;
     }
 
-    if (tab === 'stats') {
+    if (tab === 'stats' && league === 'WC2026') {
         await loadStats('WC2026');
         const data = statsData['WC2026'] || {};
         const renderList = (arr, color) => (arr || []).slice(0, 10).map((p, i) => `
@@ -6817,6 +6817,7 @@ async function viewArticle(articleId) {
         const rows = CC.roster.map((p, i) => {
             const eligible = openGroups.has(p.group);
             return `<div onclick="ccPick(${i})" style="display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid #1a1a1a;cursor:pointer;opacity:${eligible ? 1 : 0.38};">
+                ${logoImg(p.team || t.name, 20)}
                 ${photoHTML(p, 38)}
                 <div style="width:46px;font-size:10px;font-weight:800;color:#999;">${p.pos}</div>
                 <div style="flex:1;min-width:0;">
@@ -7148,7 +7149,7 @@ async function viewArticle(articleId) {
         const scorers = Object.entries(CC.userStats).map(([n, v]) => ({ n, ...v })).sort((a, b) => (b.g * 2 + b.a) - (a.g * 2 + a.a)).slice(0, 5);
         const logRows = CC.log.filter(l => !l.note).map(l => `<div style="display:flex;justify-content:space-between;font-size:12px;padding:6px 0;border-bottom:1px solid #1f1f23;"><span style="color:#a1a1aa;">${esc(l.stage)} vs ${esc(l.opp)}</span><b style="color:${l.us > l.them || (l.us === l.them && l.pens && l.pens[0] > l.pens[1]) ? '#00ff85' : l.us < l.them || (l.pens && l.pens[0] < l.pens[1]) ? '#f87171' : '#fbbf24'}">${l.us} - ${l.them}${l.pens ? ` (p ${l.pens[0]}-${l.pens[1]})` : ''}</b></div>`).join('');
         const draftRows = [...SLOT_IDS].map(id => CC.xi[id]).sort((a, b) => (a.round === '-' ? 99 : a.round) - (b.round === '-' ? 99 : b.round)).map(p => `<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #1f1f23;font-size:12px;">
-            <span style="width:26px;color:#71717a;font-weight:800;">${p.round === '-' ? 'Auto' : 'R' + p.round}</span>${photoHTML(p, 30, ovrColor(p.ovr))}
+            <span style="width:26px;color:#71717a;font-weight:800;">${p.round === '-' ? 'Auto' : 'R' + p.round}</span>${logoImg(p.team, 18)}${photoHTML(p, 30, ovrColor(p.ovr))}
             <span style="flex:1;font-weight:700;">${esc(p.name)} <span style="color:#71717a;font-weight:600;">${p.pos}</span></span>
             <span style="color:#71717a;font-size:10px;">${esc(p.team)}</span><b style="color:${ovrColor(p.ovr)};min-width:24px;text-align:right;">${p.ovr}</b></div>`).join('');
         return wrap(`
