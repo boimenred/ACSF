@@ -275,11 +275,11 @@
                     <button id="btn-PREM" onclick="renderStandings('PREM')" class="league-btn text-[10px] font-black bg-zinc-800 px-5 py-2.5 rounded-full whitespace-nowrap active-league">PREMIER LEAGUE</button>
                     <button id="btn-LALIGA" onclick="renderStandings('LALIGA')" class="league-btn text-[10px] font-black bg-zinc-800 px-5 py-2.5 rounded-full whitespace-nowrap">LA LIGA</button>
                     <button id="btn-BUND" onclick="renderStandings('BUND')" class="league-btn text-[10px] font-black bg-zinc-800 px-5 py-2.5 rounded-full whitespace-nowrap">BUNDESLIGA</button>
-                    <button id="btn-MLS" onclick="renderStandings('MLS')" class="league-btn text-[10px] font-black bg-zinc-800 px-5 py-2.5 rounded-full whitespace-nowrap">MLS</button>
-                    <button id="btn-WC2026" onclick="renderStandings('WC2026')" class="league-btn text-[10px] font-black bg-zinc-800 px-5 py-2.5 rounded-full whitespace-nowrap">WC</button>
                     <button id="btn-UCL" onclick="renderStandings('UCL')" class="league-btn text-[10px] font-black bg-zinc-800 px-5 py-2.5 rounded-full whitespace-nowrap">UCL</button>
                     <button id="btn-EUROPA" onclick="renderStandings('EUROPA')" class="league-btn text-[10px] font-black bg-zinc-800 px-5 py-2.5 rounded-full whitespace-nowrap">UEL</button>
                     <button id="btn-UECL" onclick="renderStandings('UECL')" class="league-btn text-[10px] font-black bg-zinc-800 px-5 py-2.5 rounded-full whitespace-nowrap">UECL</button>
+                    <button id="btn-MLS" onclick="renderStandings('MLS')" class="league-btn text-[10px] font-black bg-zinc-800 px-5 py-2.5 rounded-full whitespace-nowrap">MLS</button>
+                    <button id="btn-WC2026" onclick="renderStandings('WC2026')" class="league-btn text-[10px] font-black bg-zinc-800 px-5 py-2.5 rounded-full whitespace-nowrap">WC</button>
                 </div>
                 <div class="px-4 overflow-x-auto">
                     <div class="bg-zinc-900/50 rounded-xl border border-zinc-800">
@@ -311,9 +311,11 @@
                 <div class="flex gap-2 px-4 py-4 overflow-x-auto no-scrollbar">
                     <button id="totm-btn-PREM" onclick="renderTOTMTab('PREM')" class="league-btn text-[10px] font-black bg-zinc-800 px-5 py-2.5 rounded-full whitespace-nowrap active-league">PREMIER LEAGUE</button>
                     <button id="totm-btn-LALIGA" onclick="renderTOTMTab('LALIGA')" class="league-btn text-[10px] font-black bg-zinc-800 px-5 py-2.5 rounded-full whitespace-nowrap">LA LIGA</button>
-                    <button id="totm-btn-MLS" onclick="renderTOTMTab('MLS')" class="league-btn text-[10px] font-black bg-zinc-800 px-5 py-2.5 rounded-full whitespace-nowrap">MLS</button>
+                    <button id="totm-btn-BUND" onclick="renderTOTMTab('BUND')" class="league-btn text-[10px] font-black bg-zinc-800 px-5 py-2.5 rounded-full whitespace-nowrap">BUNDESLIGA</button>
                     <button id="totm-btn-UCL" onclick="renderTOTMTab('UCL')" class="league-btn text-[10px] font-black bg-zinc-800 px-5 py-2.5 rounded-full whitespace-nowrap">UCL</button>
-                    <button id="totm-btn-WC2026" onclick="renderTOTMTab('WC2026')" class="league-btn text-[10px] font-black bg-zinc-800 px-5 py-2.5 rounded-full whitespace-nowrap">WORLD CUP</button>
+                    <button id="totm-btn-EUROPA" onclick="renderTOTMTab('EUROPA')" class="league-btn text-[10px] font-black bg-zinc-800 px-5 py-2.5 rounded-full whitespace-nowrap">UEL</button>
+                    <button id="totm-btn-UECL" onclick="renderTOTMTab('UECL')" class="league-btn text-[10px] font-black bg-zinc-800 px-5 py-2.5 rounded-full whitespace-nowrap">UECL</button>
+                    <button id="totm-btn-MLS" onclick="renderTOTMTab('MLS')" class="league-btn text-[10px] font-black bg-zinc-800 px-5 py-2.5 rounded-full whitespace-nowrap">MLS</button>
                 </div>
                 <div id="totmContent" class="px-4"></div>
             </div>
@@ -669,7 +671,18 @@ const LOGOS = {
     "FC Jablonec": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6e/FK_Jablonec_logo.svg/1280px-FK_Jablonec_logo.svg.png",
     "FC Iberia 1999": "https://thumb.wikimedia.org/wikipedia/en/thumb/6/61/FC_Iberia_1999_logo.svg/1280px-FC_Iberia_1999_logo.svg.png",
     "Hearts": "https://thumb.wikimedia.org/wikipedia/en/thumb/6/61/Heart_of_Midlothian_FC_logo.svg/1280px-Heart_of_Midlothian_FC_logo.svg.png",
-    "KuPS": "https://thumb.wikimedia.org/wikipedia/en/thumb/b/bd/KuPS_logo.svg/960px-KuPS_logo.svg.png"
+    "KuPS": "https://thumb.wikimedia.org/wikipedia/en/thumb/b/bd/KuPS_logo.svg/960px-KuPS_logo.svg.png",
+    "West Brom": "https://thumb.wikimedia.org/wikipedia/en/thumb/8/8b/West_Bromwich_Albion.svg/1280px-West_Bromwich_Albion.svg.png",
+    "Luton Town": "https://thumb.wikimedia.org/wikipedia/en/thumb/9/9d/Luton_Town_logo.svg/1280px-Luton_Town_logo.svg.png",
+    "AFC Wimbledon": "https://thumb.wikimedia.org/wikipedia/en/thumb/1/1b/AFC_Wimbledon_%282020%29_logo.svg/960px-AFC_Wimbledon_%282020%29_logo.svg.png",
+    "Lincoln City": "https://upload.wikimedia.org/wikipedia/en/3/39/Lincoln_City_FC_2024_crest.svg",
+    "Middlesbrough": "https://thumb.wikimedia.org/wikipedia/en/thumb/2/2c/Middlesbrough_FC_crest.svg/1280px-Middlesbrough_FC_crest.svg.png",
+    "Hull City": "https://thumb.wikimedia.org/wikipedia/en/thumb/5/54/Hull_City_A.F.C._logo.svg/960px-Hull_City_A.F.C._logo.svg.png",
+    "Reading": "https://thumb.wikimedia.org/wikipedia/en/thumb/1/11/Reading_FC.svg/1280px-Reading_FC.svg.png",
+    "Norwich": "https://thumb.wikimedia.org/wikipedia/en/thumb/1/17/Norwich_City_FC_logo.svg/1280px-Norwich_City_FC_logo.svg.png",
+    "Millwall": "https://thumb.wikimedia.org/wikipedia/en/thumb/9/98/Millwall_FC_crest.svg/1280px-Millwall_FC_crest.svg.png",
+    "Peterborough": "https://upload.wikimedia.org/wikipedia/en/9/9a/Peterborough_United_FC_crest.svg",
+    "Barnsley": "https://upload.wikimedia.org/wikipedia/en/c/c9/Barnsley_FC.svg"
 };
 
 function _normMatch(s) {
@@ -682,6 +695,26 @@ function _normMatch(s) {
 }
 
 const TEAM_ALIASES = {
+    "west bromwich albion": "West Brom",
+    "west bromwich": "West Brom",
+    "wba": "West Brom",
+    "west brom albion": "West Brom",
+    "luton": "Luton Town",
+    "afc wimbledon": "AFC Wimbledon",
+    "wimbledon": "AFC Wimbledon",
+    "lincoln": "Lincoln City",
+    "lincoln city fc": "Lincoln City",
+    "boro": "Middlesbrough",
+    "middlesbrough fc": "Middlesbrough",
+    "hull": "Hull City",
+    "hull city afc": "Hull City",
+    "reading fc": "Reading",
+    "norwich city": "Norwich",
+    "norwich city fc": "Norwich",
+    "millwall fc": "Millwall",
+    "peterborough united": "Peterborough",
+    "posh": "Peterborough",
+    "barnsley fc": "Barnsley",
     "sint truiden": "St. Truiden",
     "st truiden": "St. Truiden",
     "sint truidense": "St. Truiden",
@@ -1913,11 +1946,28 @@ function goToStandingsFromTeam(lg) {
 // Format: { league: { 'Matchday Label': { startRow: X, endRow: Y } } }
 const TOTM_CONFIG = {
     PREM: {
+        'Matchday 11': { startRow: 2169, endRow: 2388 },
+        'Matchday 10': { startRow: 1949, endRow: 2168 },
+        'Matchday 9': { startRow: 1729, endRow: 1948 },
+        'Matchday 8': { startRow: 1509, endRow: 1728 },
+        'Matchday 7': { startRow: 1289, endRow: 1508 },
+        'Matchday 6': { startRow: 1069, endRow: 1288 },
+        'Matchday 5': { startRow: 849, endRow: 1068 },
+        'Matchday 4': { startRow: 629, endRow: 848 },
         'Matchday 3': { startRow: 409, endRow: 628 },
         'Matchday 2': { startRow: 189, endRow: 408 },
         'Matchday 1': { startRow: 2, endRow: 188 }
     },
     LALIGA: {
+        'Matchday 13': { startRow: 2554, endRow: 2773 },
+        'Matchday 12': { startRow: 2334, endRow: 2553 },
+        'Matchday 11': { startRow: 2114, endRow: 2333 },
+        'Matchday 10': { startRow: 1894, endRow: 2113 },
+        'Matchday 9': { startRow: 1674, endRow: 1893 },
+        'Matchday 8': { startRow: 1454, endRow: 1673 },
+        'Matchday 6': { startRow: 1234, endRow: 1453 },
+        'Matchday 7': { startRow: 1014, endRow: 1233 },
+        'Matchday 5': { startRow: 794, endRow: 1013 },
         'Matchday 4': { startRow: 574, endRow: 793 },
         'Matchday 3': { startRow: 354, endRow: 573 },
         'Matchday 2': { startRow: 156, endRow: 353 },
@@ -1951,7 +2001,24 @@ const TOTM_CONFIG = {
         'Matchday 1': { startRow: 2, endRow: 221 }
     },
     UCL: {
+        'Matchday 5': { startRow: 772, endRow: 892 },
+        'Matchday 4': { startRow: 596, endRow: 771 },
+        'Matchday 3': { startRow: 398, endRow: 595 },
+        'Matchday 2': { startRow: 200, endRow: 397 },
         'Matchday 1': { startRow: 2, endRow: 199 }
+    },
+    EUROPA: {
+        'Matchday 5': { startRow: 288, endRow: 331 },
+        'Matchday 4': { startRow: 233, endRow: 287 },
+        'Matchday 3': { startRow: 156, endRow: 232 },
+        'Matchday 2': { startRow: 68, endRow: 155 },
+        'Matchday 1': { startRow: 2, endRow: 67 }
+    },
+    UECL: {
+        'Matchday 4': { startRow: 189, endRow: 232 },
+        'Matchday 3': { startRow: 145, endRow: 188 },
+        'Matchday 2': { startRow: 90, endRow: 144 },
+        'Matchday 1': { startRow: 2, endRow: 89 }
     },
     WC2026: {}
 };
@@ -2760,6 +2827,7 @@ async function renderTOTMTab(league, navDirection = 0) {
     const content = document.getElementById('totmContent');
     content.innerHTML = '<div class="text-center text-zinc-500 py-8">Loading...</div>';
 
+    if (league === 'BUND') { content.innerHTML = COMING_SOON_HTML; return; }
     await loadStats(league);
 
     const src = STATS_URLS[league];
@@ -2860,99 +2928,78 @@ function generateTOTMFromGroup(group, league) {
         labelStr = `${months[parsedDate.getMonth()]} ${parsedDate.getDate()}, ${parsedDate.getFullYear()}`;
     }
 
-    const categorized = { gk: [], lb: [], cb: [], rb: [], lcdm: [], rcdm: [], lm: [], rm: [], cam: [], st: [] };
-    
-    players.forEach(p => {
-        const playerData = data && data.players ? Object.values(data.players).find(pl =>
-            pl.name.toLowerCase() === p.name.toLowerCase() || _normMatch(pl.name) === _normMatch(p.name)
-        ) : null;
-        
-        const pos = (p.position || '').trim().toUpperCase();
-        const key = playerData ? playerData.key : null;
-        const photoUrl = playerData ? (playerData.photoUrl || '') : '';
-        const entry = { ...p, pos, key, photoUrl };
-        
-        if (pos === 'GK') categorized.gk.push(entry);
-        else if (pos === 'LB' || pos === 'LWB') categorized.lb.push(entry);
-        else if (pos === 'CB') categorized.cb.push(entry);
-        else if (pos === 'RB' || pos === 'RWB') categorized.rb.push(entry);
-        else if (pos === 'CDM' || pos === 'CM') {
-            if (categorized.lcdm.length <= categorized.rcdm.length) categorized.lcdm.push(entry);
-            else categorized.rcdm.push(entry);
+    // ---------- Selection logic ----------
+    // 1) normalise positions into groups, 2) drop duplicate entries of the same player,
+    // 3) fill slots from their own position group, 4) fall back to the nearest positions,
+    // 5) only then use the best remaining outfield player. Goalkeepers only ever fill the GK slot.
+    const groupOf = (pos) => {
+        switch (pos) {
+            case 'GK': case 'G': return 'gk';
+            case 'LB': case 'LWB': return 'lb';
+            case 'RB': case 'RWB': return 'rb';
+            case 'CB': case 'DF': case 'D': case 'SW': return 'cb';
+            case 'CDM': case 'DM': case 'CM': case 'MF': case 'M': return 'mid';
+            case 'CAM': case 'AM': return 'cam';
+            case 'LM': case 'LW': return 'lw';
+            case 'RM': case 'RW': return 'rw';
+            case 'ST': case 'CF': case 'FW': case 'SS': case 'F': return 'st';
+            default: return 'unk';
         }
-        else if (pos === 'LM' || pos === 'LW') categorized.lm.push(entry);
-        else if (pos === 'RM' || pos === 'RW') categorized.rm.push(entry);
-        else if (pos === 'CAM') categorized.cam.push(entry);
-        else if (pos === 'ST' || pos === 'CF') categorized.st.push(entry);
-        else categorized.st.push(entry);
+    };
+    const playerIndex = new Map();
+    if (data && data.players) Object.values(data.players).forEach(pl => {
+        const k = _normMatch(pl.name);
+        if (k && !playerIndex.has(k)) playerIndex.set(k, pl);
     });
 
-    const pickBest = (arr, count) => arr.sort((a, b) => b.rating - a.rating).slice(0, count);
-    
-    let gk   = pickBest(categorized.gk.slice(), 1);
-    let lb   = pickBest(categorized.lb.slice(), 1);
-    let cb   = pickBest(categorized.cb.slice(), 2);
-    let rb   = pickBest(categorized.rb.slice(), 1);
-    let lcdm = pickBest(categorized.lcdm.slice(), 1);
-    let rcdm = pickBest(categorized.rcdm.slice(), 1);
-    let lm   = pickBest(categorized.lm.slice(), 1);
-    let rm   = pickBest(categorized.rm.slice(), 1);
-    let cam  = pickBest(categorized.cam.slice(), 1);
-    let st   = pickBest(categorized.st.slice(), 1);
-    
-    const allSelected = [...gk, ...lb, ...cb, ...rb, ...lcdm, ...rcdm, ...lm, ...rm, ...cam, ...st];
-    const selectedNames = new Set(allSelected.map(p => p.name));
-    const remaining = players.filter(p => !selectedNames.has(p.name)).sort((a, b) => b.rating - a.rating);
-    
-    // Fill missing positions with best available players by rating
-    if (gk.length < 1) {
-        const best = remaining.find(p => !allSelected.some(s => s.name === p.name));
-        if (best) { gk.push(best); allSelected.push(best); }
-    }
-    if (lb.length < 1) {
-        const best = remaining.find(p => !allSelected.some(s => s.name === p.name));
-        if (best) { lb.push(best); allSelected.push(best); }
-    }
-    while (cb.length < 2) {
-        const best = remaining.find(p => !allSelected.some(s => s.name === p.name));
-        if (best) { cb.push(best); allSelected.push(best); }
-        else break;
-    }
-    if (rb.length < 1) {
-        const best = remaining.find(p => !allSelected.some(s => s.name === p.name));
-        if (best) { rb.push(best); allSelected.push(best); }
-    }
-    if (lcdm.length < 1) {
-        const best = remaining.find(p => !allSelected.some(s => s.name === p.name));
-        if (best) { lcdm.push(best); allSelected.push(best); }
-    }
-    if (rcdm.length < 1) {
-        const best = remaining.find(p => !allSelected.some(s => s.name === p.name));
-        if (best) { rcdm.push(best); allSelected.push(best); }
-    }
-    if (lm.length < 1) {
-        const best = remaining.find(p => !allSelected.some(s => s.name === p.name));
-        if (best) { lm.push(best); allSelected.push(best); }
-    }
-    if (rm.length < 1) {
-        const best = remaining.find(p => !allSelected.some(s => s.name === p.name));
-        if (best) { rm.push(best); allSelected.push(best); }
-    }
-    if (cam.length < 1) {
-        const best = remaining.find(p => !allSelected.some(s => s.name === p.name));
-        if (best) { cam.push(best); allSelected.push(best); }
-    }
-    if (st.length < 1) {
-        const best = remaining.find(p => !allSelected.some(s => s.name === p.name));
-        if (best) { st.push(best); allSelected.push(best); }
-    }
-    
+    const dedup = new Map();
+    players.forEach(p => {
+        const playerData = playerIndex.get(_normMatch(p.name)) || null;
+        let pos = (p.position || '').trim().toUpperCase();
+        if (groupOf(pos) === 'unk' && playerData && playerData.position) pos = playerData.position.trim().toUpperCase();
+        const entry = { ...p, position: pos || p.position, pos, group: groupOf(pos),
+            key: playerData ? playerData.key : null, photoUrl: playerData ? (playerData.photoUrl || '') : '' };
+        const dk = _normMatch(p.name) + '|' + _normMatch(canonicalTeamName(p.team));
+        const prev = dedup.get(dk);
+        if (!prev || entry.rating > prev.rating) dedup.set(dk, entry);
+    });
+    const pool = Array.from(dedup.values()).sort((a, b) => b.rating - a.rating);
+    const used = new Set();
+    const best = (groups) => {
+        for (const g of groups) {
+            const hit = pool.find(x => !used.has(x) && x.group === g);
+            if (hit) return hit;
+        }
+        return null;
+    };
+    const SLOTS = [
+        { id: 'gk',  pri: ['gk'],  fb: [] },
+        { id: 'cb1', pri: ['cb'],  fb: ['lb', 'rb', 'mid'] },
+        { id: 'cb2', pri: ['cb'],  fb: ['lb', 'rb', 'mid'] },
+        { id: 'lb',  pri: ['lb'],  fb: ['rb', 'cb'] },
+        { id: 'rb',  pri: ['rb'],  fb: ['lb', 'cb'] },
+        { id: 'dm1', pri: ['mid'], fb: ['cam', 'cb'] },
+        { id: 'dm2', pri: ['mid'], fb: ['cam', 'cb'] },
+        { id: 'lm',  pri: ['lw'],  fb: ['rw', 'cam', 'st'] },
+        { id: 'rm',  pri: ['rw'],  fb: ['lw', 'cam', 'st'] },
+        { id: 'cam', pri: ['cam'], fb: ['mid', 'lw', 'rw', 'st'] },
+        { id: 'st',  pri: ['st'],  fb: ['cam', 'lw', 'rw'] }
+    ];
+    const pick = {};
+    SLOTS.forEach(sl => { const h = best(sl.pri); if (h) { used.add(h); pick[sl.id] = h; } });
+    SLOTS.forEach(sl => { if (pick[sl.id]) return; const h = best(sl.fb); if (h) { used.add(h); pick[sl.id] = h; } });
+    SLOTS.forEach(sl => {
+        if (pick[sl.id] || sl.id === 'gk') return;
+        const h = pool.find(x => !used.has(x) && x.group !== 'gk');
+        if (h) { used.add(h); pick[sl.id] = h; }
+    });
+    const one = (id) => pick[id] ? [pick[id]] : [];
+    const gk = one('gk'), lb = one('lb'), rb = one('rb'), lcdm = one('dm1'), rcdm = one('dm2');
+    const lm = one('lm'), rm = one('rm'), cam = one('cam'), st = one('st');
+    const cb = [pick.cb1, pick.cb2].filter(Boolean);
     const formation = [...gk, ...lb, ...cb, ...rb, ...lcdm, ...rcdm, ...lm, ...cam, ...rm, ...st];
-    
-    // Recalculate remaining players for bench after filling positions
-    const formationNames = new Set(formation.map(p => p.name));
-    const remainingForBench = players.filter(p => !formationNames.has(p.name)).sort((a, b) => b.rating - a.rating);
-    
+    const remainingForBench = pool.filter(x => !used.has(x));
+
     const maxRatingValue = Math.max(...formation.map(p => p.rating));
     const playersWithTopRating = formation.filter(p => p.rating === maxRatingValue);
     
@@ -3006,7 +3053,7 @@ function generateTOTMFromGroup(group, league) {
                         ${p.rating.toFixed(1)}
                     </div>
                 </div>
-                <div class="${teamColor} ${textColor} px-4 py-1 rounded shadow whitespace-nowrap mx-auto" style="font-size:11px;font-weight:900;min-width:90px;text-align:center;">
+                <div class="${teamColor} ${textColor} px-4 py-1 rounded shadow whitespace-nowrap mx-auto" style="font-size:11px;font-weight:900;min-width:90px;text-align:center;box-shadow:0 0 0 1px rgba(255,255,255,.4);">
                     ${name}
                 </div>
             </div>`;
@@ -3036,39 +3083,43 @@ function generateTOTMFromGroup(group, league) {
                         ${p.rating.toFixed(1)}
                     </div>
                 </div>
-                <div class="${teamColor} ${textColor} px-3 py-0.5 rounded shadow whitespace-nowrap mx-auto" style="font-size:10px;font-weight:900;min-width:70px;text-align:center;">
+                <div class="${teamColor} ${textColor} px-3 py-0.5 rounded shadow whitespace-nowrap mx-auto" style="font-size:10px;font-weight:900;min-width:70px;text-align:center;box-shadow:0 0 0 1px rgba(255,255,255,.4);">
                     ${name}
                 </div>
             </div>`;
     };
 
-    const benchByPos = {
-        gk: remainingForBench.filter(p => p.position === 'GK'),
-        cb: remainingForBench.filter(p => p.position === 'CB'),
-        fb: remainingForBench.filter(p => ['LB','RB','LWB','RWB'].includes(p.position)),
-        mid: remainingForBench.filter(p => ['CDM','CM'].includes(p.position)),
-        cam: remainingForBench.filter(p => p.position === 'CAM'),
-        wing: remainingForBench.filter(p => ['LM','RM','LW','RW'].includes(p.position)),
-        st: remainingForBench.filter(p => ['ST','CF'].includes(p.position))
+    const benchGroups = [['gk'], ['cb'], ['lb', 'rb'], ['mid'], ['mid'], ['cam'], ['lw', 'rw'], ['lw', 'rw'], ['st']];
+    const benchUsed = new Set();
+    const bench = [];
+    benchGroups.forEach(gs => {
+        const h = remainingForBench.find(x => !benchUsed.has(x) && gs.includes(x.group));
+        if (h) { benchUsed.add(h); bench.push(h); }
+    });
+    // top up to 9 with the best remaining outfield players (no extra keepers)
+    remainingForBench.forEach(x => {
+        if (bench.length >= 9 || benchUsed.has(x) || x.group === 'gk') return;
+        benchUsed.add(x); bench.push(x);
+    });
+    bench.sort((a, b) => b.rating - a.rating);
+
+    const THEMES = {
+        PREM:   { c1: '#2a0030', c2: '#6b1a8f', title: '#ffffff', sub: '#00ff85', line: 'rgba(0,255,133,.35)' },
+        LALIGA: { c1: '#4a1208', c2: '#e8541f', title: '#ffffff', sub: '#ffe1d1', line: 'rgba(255,225,209,.4)' },
+        BUND:   { c1: '#150003', c2: '#c4030f', title: '#ffffff', sub: '#ffd0d3', line: 'rgba(255,208,211,.4)' },
+        UCL:    { c1: '#040d2e', c2: '#1d46b8', title: '#ffffff', sub: '#9fd0ff', line: 'rgba(159,208,255,.4)' },
+        EUROPA: { c1: '#3b1700', c2: '#f47b0a', title: '#ffffff', sub: '#ffe3bf', line: 'rgba(255,227,191,.45)' },
+        UECL:   { c1: '#00281a', c2: '#0aa55a', title: '#ffffff', sub: '#c9f7dc', line: 'rgba(201,247,220,.45)' },
+        MLS:    { c1: '#0a1430', c2: '#b30f2d', title: '#ffffff', sub: '#d6e0ff', line: 'rgba(214,224,255,.4)' }
     };
-    
-    const bench = [
-        benchByPos.gk[0],
-        benchByPos.cb[0],
-        benchByPos.fb[0],
-        benchByPos.mid[0],
-        benchByPos.mid[1],
-        benchByPos.cam[0],
-        benchByPos.wing[0],
-        benchByPos.wing[1],
-        benchByPos.st[0]
-    ].filter(p => p);
+    const th = THEMES[league] || { c1: '#18181b', c2: '#3f3f46', title: '#ffffff', sub: '#a1a1aa', line: 'rgba(255,255,255,.25)' };
+    const cardStyle = `max-width:580px;background:radial-gradient(circle at 50% 38%, rgba(255,255,255,.10) 0, rgba(255,255,255,0) 58%), linear-gradient(165deg, ${th.c1} 0%, ${th.c2} 100%);`;
 
     return `
-        <div class="bg-stone-50 rounded-2xl p-5 shadow-xl mx-auto" style="max-width:580px;" id="totm-download-target">
+        <div class="rounded-2xl p-5 shadow-xl mx-auto" style="${cardStyle}" id="totm-download-target">
             <div class="totm-header text-center mb-7 relative">
-                <div class="text-xl font-black text-zinc-900">Team of the Matchday</div>
-                <div class="text-xs text-zinc-600 font-medium mt-0.5">${LEAGUE_META[league]?.name || league} · ${labelStr}</div>
+                <div class="text-xl font-black" style="color:${th.title};">Team of the Matchday</div>
+                <div class="text-xs font-semibold mt-0.5" style="color:${th.sub};">${LEAGUE_META[league]?.name || league} · ${labelStr}</div>
             </div>
             
             <div class="flex flex-col items-center gap-5">
@@ -3095,7 +3146,7 @@ function generateTOTMFromGroup(group, league) {
                 <div class="flex justify-center">${renderPlayer(gk[0])}</div>
             </div>
             
-            <div class="mt-7 pt-5 border-t-2 border-zinc-300">
+            <div class="mt-7 pt-5" style="border-top:2px solid ${th.line};">
                 <div class="flex gap-3 justify-center flex-wrap mb-2">
                     ${bench.slice(0, 5).map(renderBench).join('')}
                 </div>
