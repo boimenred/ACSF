@@ -248,6 +248,12 @@
                 <div class="league-item-name">MLS</div>
             </div>
 
+            <div class="leagues-title" style="margin-top:24px;">Games</div>
+            <div class="league-item" onclick="openContinentalCup()">
+                <svg class="league-item-logo" viewBox="0 0 24 24" fill="none" stroke="#00ff85" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v1.5A3 3 0 0 0 7 10.5"/><path d="M17 6h3v1.5a3 3 0 0 1-3 3"/><path d="M12 14v4"/><path d="M8.5 20h7"/></svg>
+                <div class="league-item-name">ACSF Continental Cup</div>
+            </div>
+
             <div class="leagues-title" style="margin-top:24px;">International</div>
             <div class="league-item" onclick="viewLeague('WC2026')">
                 <img src="https://assets.football-logos.cc/logos/tournaments/1500x1500/fifa-world-cup-2026--white.10e0b37b.png" class="league-item-logo">
@@ -366,6 +372,7 @@
                         <h2>Lineup Builder</h2>
                         <p>Build your dream XI</p>
                     </div>
+                    <div id="formationPicker" style="display:flex;gap:6px;overflow-x:auto;margin-bottom:10px;"></div>
                     <div class="lineup-field" id="lineupField"></div>
                     <div class="lineup-actions">
                         <div class="lineup-btn" onclick="clearLineup()">Clear</div>
@@ -4994,23 +5001,45 @@ function makePickerAvatar(name, team) {
     return `<div class="player-picker-initials">${initials}</div>`;
 }
 
+const LINEUP_FORMATIONS = {
+    '4-3-3':   [3, 3, 4, 1],
+    '4-4-2':   [2, 4, 4, 1],
+    '4-2-3-1': [1, 3, 2, 4, 1],
+    '4-1-4-1': [1, 4, 1, 4, 1],
+    '4-3-2-1': [1, 2, 3, 4, 1],
+    '4-4-1-1': [1, 1, 4, 4, 1],
+    '3-5-2':   [2, 5, 3, 1],
+    '3-4-3':   [3, 4, 3, 1],
+    '3-4-2-1': [1, 2, 4, 3, 1],
+    '5-3-2':   [2, 3, 5, 1],
+    '5-4-1':   [1, 4, 5, 1]
+};
+let currentFormation = (function () { try { return localStorage.getItem('lineupFormation') || '4-3-3'; } catch (e) { return '4-3-3'; } })();
+if (!LINEUP_FORMATIONS[currentFormation]) currentFormation = '4-3-3';
+
+function setLineupFormation(name) {
+    if (!LINEUP_FORMATIONS[name]) return;
+    currentFormation = name;
+    try { localStorage.setItem('lineupFormation', name); } catch (e) {}
+    renderLineupField();
+}
+
 function renderLineupField() {
     const field = document.getElementById('lineupField');
     if (!field) return;
-    const formation = [
-        { count: 3 }, // forwards
-        { count: 3 }, // midfielders
-        { count: 4 }, // defenders
-        { count: 1 }  // goalkeeper
-    ];
-
+    const picker = document.getElementById('formationPicker');
+    if (picker) {
+        picker.innerHTML = Object.keys(LINEUP_FORMATIONS).map(f =>
+            `<button onclick="setLineupFormation('${f}')" style="flex-shrink:0;padding:7px 12px;border-radius:999px;border:none;cursor:pointer;font-size:11px;font-weight:900;background:${f === currentFormation ? '#00ff85' : '#1f1f1f'};color:${f === currentFormation ? '#000' : '#aaa'};">${f}</button>`).join('');
+    }
+    const lines = LINEUP_FORMATIONS[currentFormation];
     let slotIndex = 0;
     let html = '';
-    const positions = ['8%', '35%', '65%', '88%'];
+    const top = (i) => lines.length === 1 ? 50 : 8 + (80 * i) / (lines.length - 1);
 
-    formation.forEach((line, lineIdx) => {
-        html += `<div class="lineup-line" style="top: ${positions[lineIdx]};">`;
-        for (let i = 0; i < line.count; i++) {
+    lines.forEach((count, lineIdx) => {
+        html += `<div class="lineup-line" style="top: ${top(lineIdx)}%;">`;
+        for (let i = 0; i < count; i++) {
             const player = currentLineup[slotIndex];
             const slotIdx = slotIndex;
             if (player) {
@@ -6255,6 +6284,11 @@ function renderGames() {
     `).join('');
 }
 
+function openContinentalCup() {
+    try { switchTab('games'); } catch (e) {}
+    viewGame('continental-cup');
+}
+
 function viewGame(gameId) {
     const allTabs = ['hub-tab','standings-tab','stats-tab','totm-tab','articles-tab','article-detail-tab','games-tab','game-detail-tab','league-overview-tab','team-tab','player-tab','lineup-builder-tab'];
     allTabs.forEach(id => {
@@ -6318,7 +6352,7 @@ async function viewArticle(articleId) {
 
     // ---------- constants ----------
     const LEAGUES = ['PREM', 'LALIGA', 'MLS'];
-    const LEAGUE_FACTOR = { PREM: 1.0, LALIGA: 0.975, MLS: 0.92 };   // league strength
+    const LEAGUE_FACTOR = { PREM: 1.0, LALIGA: 0.965, MLS: 0.895 };  // league strength
     const LEAGUE_LABEL = { PREM: 'PL', LALIGA: 'LL', MLS: 'MLS' };
     const SL = {
         GK:  { g: 'gk',  label: 'GK' },
@@ -6365,51 +6399,97 @@ async function viewArticle(articleId) {
     const GROUP_LABEL = { gk: 'GK', lb: 'LB', rb: 'RB', cb: 'CB', mid: 'CM/CAM', lw: 'LW/LM', rw: 'RW/RM', st: 'ST' };
 
     // ---------- overall rating ----------
-    // match ratings (sample-size adjusted) + goals / assists / clean sheets per game, then league strength
-    function computeOverall(p, league) {
+    // Built from: match ratings (sample-size adjusted, on a per-position scale), goals / assists / clean sheets
+    // per game, how regularly he starts, name recognition (market value), his club's league position and
+    // the strength of the league he plays in.
+    const POS_SCALE = {            // rating -> overall: offset at a 6.0 average, points per rating point
+        gk:  { off: 63, slope: 11 },
+        cb:  { off: 61, slope: 12 },
+        lb:  { off: 59, slope: 12.5 },
+        rb:  { off: 59, slope: 12.5 },
+        mid: { off: 56, slope: 13 },
+        lw:  { off: 55, slope: 14 },
+        rw:  { off: 55, slope: 14 },
+        st:  { off: 50, slope: 14.5 }
+    };
+    function computeOverall(p, league, ctx) {
+        ctx = ctx || {};
         const n = Math.max(1, p.matches || 0);
         const r = (p.avgRating && p.avgRating > 0) ? p.avgRating : 6.3;
         const rAdj = (r * n + 6.4 * 3) / (n + 3);
-        const base = 52 + (rAdj - 6.0) * 14;
+        const sc = POS_SCALE[p._g] || POS_SCALE.mid;
+        const base = sc.off + (rAdj - 6.0) * sc.slope;
         const gpg = (p.goals || 0) / n, apg = (p.assists || 0) / n, csg = (p.cleanSheets || 0) / n;
         const g = p._g;
         let prod = 0;
-        if (g === 'st') prod = Math.min(16, gpg * 14 + apg * 7);
-        else if (g === 'lw' || g === 'rw') prod = Math.min(14, gpg * 13 + apg * 10);
-        else if (g === 'mid') prod = Math.min(12, gpg * 12 + apg * 11);
-        else if (g === 'lb' || g === 'rb') prod = Math.min(8, gpg * 12 + apg * 10 + csg * 3);
-        else if (g === 'cb') prod = Math.min(9, gpg * 12 + apg * 8 + csg * 6);
-        else if (g === 'gk') prod = Math.min(10, csg * 12);
-        // defenders and keepers get fewer goal/assist chances, so they get a position lift
-        const POS_BOOST = { gk: 10, cb: 8, lb: 7, rb: 7, mid: 2, lw: 0, rw: 0, st: 0 };
+        if (g === 'st') prod = Math.min(15, gpg * 13 + apg * 6);
+        else if (g === 'lw' || g === 'rw') prod = Math.min(13, gpg * 12 + apg * 9);
+        else if (g === 'mid') prod = Math.min(11, gpg * 11 + apg * 10);
+        else if (g === 'lb' || g === 'rb') prod = Math.min(7, gpg * 11 + apg * 9 + csg * 3);
+        else if (g === 'cb') prod = Math.min(8, gpg * 11 + apg * 8 + csg * 5);
+        else if (g === 'gk') prod = Math.min(8, csg * 10);
+        // regulars rate higher than fringe players
+        const share = clamp(n / Math.max(1, ctx.teamMax || n), 0, 1.1);
+        const starter = (share - 0.55) * 9;
+        // name recognition from market value: ~0 at 2m, +2.6 at 20m, +4.4 at 100m
+        const mv = ctx.mvGBP || 0;
+        const fame = mv > 0 ? clamp(Math.log10(mv / 2e6) * 2.6, -1.5, 4.8) : 0;
+        // club standing: top of its league +3, bottom -3
+        const standing = ctx.standing != null ? ctx.standing * 3 : 0;
         const f = LEAGUE_FACTOR[league] || 0.95;
-        return Math.round(clamp((base + prod + (POS_BOOST[g] || 0)) * f, 45, 99));
+        let o = (base + prod + starter + fame + standing) * f;
+        if (o > 90) o = 90 + (o - 90) * 0.55;
+        return Math.round(clamp(o, 42, 98));
     }
 
     // ---------- pool ----------
     async function buildPool() {
         await Promise.all(LEAGUES.map(l => loadStats(l)));
         try { if (typeof loadPlayerProfiles === 'function') await loadPlayerProfiles(); } catch (e) { /* optional */ }
+        const standingOf = {};
+        for (const lg of LEAGUES) {
+            try {
+                const rows = (typeof loadStandingsData === 'function') ? await loadStandingsData(lg) : [];
+                const n = (rows || []).length;
+                (rows || []).forEach((r, i) => {
+                    const pos = r.pos && r.pos < 900 ? r.pos : i + 1;
+                    if (n > 1) standingOf[lg + '|' + _normMatch(canonicalTeamName(r.team))] = ((n + 1) / 2 - pos) / ((n - 1) / 2);
+                });
+            } catch (e) { /* standings are optional */ }
+        }
         const teams = {};
         LEAGUES.forEach(lg => {
             Object.values((statsData[lg] && statsData[lg].players) || {}).forEach(p => {
                 if (!p || !p.name || !p.team) return;
                 if ((p.matches || 0) < 1) return;
                 let pos = p.position, g = groupOf(pos);
-                if (!g && typeof getPlayerProfile === 'function') {
-                    const pr = getPlayerProfile(p.name);
-                    if (pr && pr.position) { pos = pr.position; g = groupOf(pos); }
-                }
+                let pr = null;
+                if (typeof getPlayerProfile === 'function') { try { pr = getPlayerProfile(p.name); } catch (e) { pr = null; } }
+                if (!g && pr && pr.position) { pos = pr.position; g = groupOf(pos); }
                 if (!g) return;
                 const tk = canonicalTeamName(p.team);
                 const t = teams[tk] || (teams[tk] = { name: tk, league: lg, players: [] });
-                const pl = { name: p.name, team: tk, league: lg, group: g, pos: GROUP_LABEL[g], n: p.matches || 0,
-                    goals: p.goals || 0, assists: p.assists || 0, cs: p.cleanSheets || 0, rating: p.avgRating || 0, _g: g };
-                pl.ovr = computeOverall({ ...p, _g: g }, lg);
-                t.players.push(pl);
+                t.players.push({ src: p, g, pr });
             });
         });
-        return Object.values(teams).filter(t => t.players.length >= 11);
+        const out = [];
+        Object.values(teams).forEach(t => {
+            if (t.players.length < 11) return;
+            const teamMax = Math.max(...t.players.map(x => x.src.matches || 0));
+            const st = standingOf[t.league + '|' + _normMatch(t.name)];
+            t.standing = st != null ? st : null;
+            t.players = t.players.map(({ src: p, g, pr }) => {
+                const pl = { name: p.name, team: t.name, league: t.league, group: g, pos: GROUP_LABEL[g], n: p.matches || 0,
+                    goals: p.goals || 0, assists: p.assists || 0, cs: p.cleanSheets || 0, rating: p.avgRating || 0, _g: g,
+                    mv: pr && pr.mvGBP ? pr.mvGBP : 0 };
+                pl.ovr = computeOverall({ ...p, _g: g }, t.league, { teamMax, mvGBP: pl.mv, standing: t.standing });
+                return pl;
+            });
+            const side = makeSide(t.name, t.league, bestXI(t), false);
+            t.ovr = side.ovr;
+            out.push(t);
+        });
+        return out;
     }
 
     // ---------- lineups / strength ----------
@@ -6560,7 +6640,7 @@ async function viewArticle(articleId) {
 
     function newState() {
         return { phase: 'intro', pool: null, used: new Set(), round: 0, team: null, roster: [], xi: {}, selSlot: null, msg: '',
-            groups: [], md: 0, ko: [], koRound: 0, userSide: null, log: [], userStats: {}, champion: null, userOut: null, live: null, timer: null };
+            rLeague: 'ALL', rQuery: '', rOpen: new Set(), groups: [], md: 0, ko: [], koRound: 0, userSide: null, log: [], userStats: {}, champion: null, userOut: null, live: null, timer: null };
     }
 
     function openSlots() { return SLOT_IDS.filter(id => !CC.xi[id]); }
@@ -6579,123 +6659,177 @@ async function viewArticle(articleId) {
     }
 
     // ---------- UI helpers ----------
+    const P0 = 'background:#111;border:1px solid #1e1e1e;border-radius:10px;';
+    const LBL = 'font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#777;';
     function logoImg(team, size) {
         const s = size || 22;
-        return `<img src="${esc(getLogo(team))}" style="width:${s}px;height:${s}px;object-fit:contain;flex-shrink:0;" onerror="this.style.visibility='hidden'">`;
+        return `<span style="display:inline-flex;align-items:center;justify-content:center;width:${s}px;height:${s}px;flex-shrink:0;"><img src="${esc(getLogo(team))}" style="max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:block;" onerror="this.style.visibility='hidden'"></span>`;
+    }
+    function youBox(size) {
+        return `<span style="display:inline-flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;border:2px solid #00ff85;border-radius:50%;font-size:${Math.max(8, Math.round(size / 3))}px;font-weight:900;color:#00ff85;flex-shrink:0;">XI</span>`;
     }
     function photoHTML(p, size, ring) {
         let url = '';
         try { url = (typeof getPlayerPhotoUrl === 'function') ? (getPlayerPhotoUrl(p.name, p.team) || '') : ''; } catch (e) { url = ''; }
         let ini = '';
         try { ini = (typeof getInitials === 'function') ? getInitials(p.name) : String(p.name).split(' ').map(x => x[0]).join('').slice(0, 2); } catch (e) { ini = ''; }
-        return `<div style="position:relative;width:${size}px;height:${size}px;border-radius:50%;background:#1f1f23;border:2px solid ${ring || '#3f3f46'};overflow:hidden;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:${Math.round(size / 3)}px;color:#71717a;">${esc(ini)}${url ? `<img src="${esc(url)}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" onerror="this.remove()">` : ''}</div>`;
+        return `<div style="position:relative;width:${size}px;height:${size}px;border-radius:50%;background:#1a1a1a;border:2px solid ${ring || '#2a2a2a'};overflow:hidden;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:${Math.round(size / 3)}px;color:#555;">${esc(ini)}${url ? `<img src="${esc(url)}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" onerror="this.remove()">` : ''}</div>`;
     }
-    function ovrColor(o) { return o >= 85 ? '#00ff85' : o >= 75 ? '#a3e635' : o >= 65 ? '#fbbf24' : '#f87171'; }
+    function ovrColor(o) { return o >= 85 ? '#00ff85' : o >= 75 ? '#e4e4e7' : o >= 65 ? '#a1a1aa' : '#71717a'; }
     function lastName(n) { const p = String(n).split(' '); return p.length > 1 ? p.slice(1).join(' ') : n; }
+    function ovrOf(p) { return p.slotOvr != null ? p.slotOvr : p.ovr; }
 
     function pitchHTML(xi, opts) {
         opts = opts || {};
-        return `<div style="background:linear-gradient(180deg,#0e3b22,#0a2a18);border:1px solid #1d5a35;border-radius:14px;padding:14px 8px;">` +
-            PITCH_ROWS.map(row => `<div style="display:flex;justify-content:center;gap:8px;margin:${row[0] === 'GK' ? '14px 0 0' : '0 0 14px'};">` + row.map(id => {
+        const W = 80;
+        const stripes = 'repeating-linear-gradient(180deg,#0c2a1a 0,#0c2a1a 40px,#0e2f1e 40px,#0e2f1e 80px)';
+        return `<div style="position:relative;background:${stripes};border:1px solid #1b4a30;border-radius:8px;padding:16px 6px 14px;">
+            <div style="position:absolute;left:50%;bottom:0;width:46%;height:48px;transform:translateX(-50%);border:1px solid rgba(255,255,255,.14);border-bottom:none;pointer-events:none;"></div>
+            <div style="position:absolute;left:0;right:0;top:50%;border-top:1px solid rgba(255,255,255,.10);pointer-events:none;"></div>` +
+            PITCH_ROWS.map(row => `<div style="position:relative;display:flex;justify-content:center;gap:6px;margin:0 0 ${row[0] === 'GK' ? 0 : 20}px;">` + row.map(id => {
                 const p = xi[id];
                 const sel = opts.selectable && CC.selSlot === id;
                 if (p) {
-                    return `<div style="width:${opts.small ? 74 : 82}px;text-align:center;">
+                    return `<div style="width:${W}px;text-align:center;">
                         <div style="position:relative;display:inline-block;">
-                            ${photoHTML(p, 46, ovrColor(p.slotOvr != null ? p.slotOvr : p.ovr))}
-                            <div style="position:absolute;left:-8px;top:-6px;background:#111;border:1px solid ${ovrColor(p.slotOvr != null ? p.slotOvr : p.ovr)};border-radius:8px;padding:0 4px;font-size:10px;font-weight:900;color:${ovrColor(p.slotOvr != null ? p.slotOvr : p.ovr)};">${p.slotOvr != null ? p.slotOvr : p.ovr}</div>
-                            <div style="position:absolute;right:-8px;bottom:-4px;background:#fff;border-radius:50%;padding:1px;">${logoImg(p.team, 16)}</div>
+                            ${photoHTML(p, 46, '#3a3a3a')}
+                            <div style="position:absolute;right:-9px;bottom:-3px;background:#000;border:1px solid #333;border-radius:4px;padding:0 4px;font-size:10px;font-weight:900;color:${ovrColor(ovrOf(p))};line-height:15px;">${ovrOf(p)}</div>
+                            <div style="position:absolute;left:-8px;top:-4px;background:#fff;border-radius:50%;padding:1px;">${logoImg(p.team, 15)}</div>
                         </div>
-                        <div style="font-size:10px;font-weight:800;margin-top:4px;line-height:1.1;">${esc(lastName(p.name))}</div>
-                        <div style="font-size:9px;color:#9ca3af;">${SL[id].label}${p.round ? ' · R' + p.round : ''}</div>
+                        <div style="font-size:10px;font-weight:700;margin-top:5px;line-height:1.1;">${esc(lastName(p.name))}</div>
+                        <div style="font-size:9px;color:#7c8a82;">${SL[id].label}${p.round && p.round !== '-' ? ' · R' + p.round : ''}</div>
                     </div>`;
                 }
-                return `<div ${opts.selectable ? `onclick="ccSelectSlot('${id}')"` : ''} style="width:${opts.small ? 74 : 82}px;text-align:center;cursor:${opts.selectable ? 'pointer' : 'default'};">
-                    <div style="width:42px;height:42px;border-radius:50%;border:2px dashed ${sel ? '#00ff85' : '#3f6b50'};background:${sel ? 'rgba(0,255,133,.15)' : 'rgba(0,0,0,.25)'};margin:0 auto;display:flex;align-items:center;justify-content:center;color:${sel ? '#00ff85' : '#6b8f78'};font-size:16px;font-weight:900;">+</div>
-                    <div style="font-size:9px;font-weight:800;margin-top:4px;color:${sel ? '#00ff85' : '#9ca3af'};">${SL[id].label}</div>
+                return `<div ${opts.selectable ? `onclick="ccSelectSlot('${id}')"` : ''} style="width:${W}px;text-align:center;cursor:${opts.selectable ? 'pointer' : 'default'};">
+                    <div style="width:46px;height:46px;border-radius:50%;border:1.5px dashed ${sel ? '#00ff85' : '#3d6b52'};background:${sel ? 'rgba(0,255,133,.12)' : 'rgba(0,0,0,.2)'};margin:0 auto;display:flex;align-items:center;justify-content:center;color:${sel ? '#00ff85' : '#4d7a62'};font-size:16px;font-weight:700;">+</div>
+                    <div style="font-size:9px;font-weight:700;margin-top:5px;color:${sel ? '#00ff85' : '#7c8a82'};">${SL[id].label}</div>
                 </div>`;
             }).join('') + `</div>`).join('') + `</div>`;
     }
 
     function btn(label, onclick, primary) {
-        return `<button onclick="${onclick}" class="px-5 py-3 rounded-xl font-black text-[12px] uppercase tracking-wide ${primary ? 'bg-[#00ff85] text-black' : 'bg-zinc-800 text-white'}">${label}</button>`;
+        return `<button onclick="${onclick}" style="padding:11px 24px;border-radius:999px;font-size:11px;font-weight:900;letter-spacing:.05em;text-transform:uppercase;background:${primary ? '#00ff85' : '#1f1f1f'};color:${primary ? '#000' : '#ddd'};border:1px solid ${primary ? '#00ff85' : '#2a2a2a'};cursor:pointer;">${label}</button>`;
     }
-    function card(inner, extra) { return `<div class="bg-zinc-900/60 border border-zinc-800 rounded-xl p-4 mb-4" style="${extra || ''}">${inner}</div>`; }
+    function card(inner, extra) { return `<div style="background:#111;border:1px solid #1e1e1e;border-radius:10px;padding:14px;margin-bottom:12px;${extra || ''}">${inner}</div>`; }
+    function wrap(inner) { return `<div style="max-width:560px;margin:0 auto;">${inner}</div>`; }
 
     // ---------- render ----------
-    function render() {
+    function render(keepScroll) {
         const c = el(); if (!c || !CC) return;
         const ph = CC.phase;
         if (ph === 'intro') c.innerHTML = introHTML();
-        else if (ph === 'loading') c.innerHTML = `<div class="text-center text-zinc-500 py-16">Loading players and teams...</div>`;
+        else if (ph === 'loading') c.innerHTML = `<div style="text-align:center;color:#666;padding:64px 0;font-size:13px;">Loading players and teams...</div>`;
+        else if (ph === 'ratings') c.innerHTML = ratingsHTML();
         else if (ph === 'draft') c.innerHTML = draftHTML();
         else if (ph === 'draftdone') c.innerHTML = draftDoneHTML();
         else if (ph === 'groups') c.innerHTML = groupsHTML();
         else if (ph === 'live') c.innerHTML = liveHTML();
         else if (ph === 'ko') c.innerHTML = koHTML();
         else if (ph === 'summary') c.innerHTML = summaryHTML();
-        window.scrollTo && window.scrollTo(0, 0);
+        if (!keepScroll && window.scrollTo) window.scrollTo(0, 0);
     }
 
     function introHTML() {
-        return `<div class="max-w-xl mx-auto text-center py-6">
-            <div class="text-6xl mb-3">🏆</div>
-            <h1 class="text-2xl font-black mb-2">ACSF Continental Cup</h1>
-            <p class="text-zinc-400 text-[13px] leading-relaxed mb-5">Draft an XI from teams across the Premier League, La Liga and MLS, then take them through a four-group Continental Cup.</p>
-            <div class="text-left bg-zinc-900/60 border border-zinc-800 rounded-xl p-4 text-[12px] text-zinc-300 leading-relaxed mb-6">
-                <div class="font-black text-[#00ff85] text-[11px] uppercase mb-2">How it works</div>
-                <div class="mb-1">1. <b>11-round draft.</b> Each round you're given a random team (no repeats) and pick one of its players.</div>
-                <div class="mb-1">2. <b>Positions matter.</b> Slots: GK, LB, CB, CB, RB, 3× CM/CAM, LW/LM, RW/RM, ST. A player can only fill a slot that matches his main position, otherwise the pick is rejected.</div>
-                <div class="mb-1">3. <b>Overalls</b> come from match ratings, goals, assists and clean sheets, adjusted for league strength.</div>
-                <div class="mb-1">4. <b>Group stage.</b> Four groups of four, three 90-minute games each. Top two go through.</div>
-                <div>5. <b>Knockouts.</b> Quarter-finals, semi-finals and the final, with extra time and penalties if needed.</div>
+        const rule = (n, t) => `<div style="display:flex;gap:10px;padding:8px 0;border-bottom:1px solid #1a1a1a;font-size:12px;color:#bbb;"><span style="color:#00ff85;font-weight:900;width:14px;">${n}</span><span>${t}</span></div>`;
+        return wrap(`
+            <div style="padding:8px 0 18px;">
+                <div style="${LBL}">Game</div>
+                <div style="font-size:26px;font-weight:900;margin:2px 0 6px;">ACSF Continental Cup</div>
+                <div style="font-size:13px;color:#999;line-height:1.5;">Draft an XI from clubs across the Premier League, La Liga and MLS, then take them through a four-group cup.</div>
             </div>
-            ${btn('Start Draft', 'ccStart()', true)}
-        </div>`;
+            ${card(rule(1, 'Draft over 11 rounds. Each round you get a random club (no repeats) and take one of its players.') +
+                rule(2, 'Slots are GK, LB, CB, CB, RB, three CM/CAM, LW/LM, RW/RM and ST. A player only fits a slot that matches his main position.') +
+                rule(3, 'Overalls use match ratings, goals, assists, clean sheets, playing time, profile, club form and league strength.') +
+                rule(4, 'Four groups of four, three games each. The top two go through to the quarter-finals.') +
+                rule(5, 'Knockouts go to extra time and penalties if level.'), 'padding:4px 14px;')}
+            <div style="text-align:center;margin-top:18px;">${btn('View ratings and start', 'ccStart()', true)}</div>`);
+    }
+
+    // ----- ratings overview (before the draft) -----
+    function ratingsListHTML() {
+        const q = (CC.rQuery || '').trim().toLowerCase();
+        const lg = CC.rLeague || 'ALL';
+        const teams = CC.pool.filter(t => (lg === 'ALL' || t.league === lg));
+        const out = [];
+        teams.forEach(t => {
+            const idx = CC.pool.indexOf(t);
+            const matchTeam = !q || t.name.toLowerCase().includes(q);
+            const players = t.players.filter(p => matchTeam || p.name.toLowerCase().includes(q));
+            if (!players.length) return;
+            const open = CC.rOpen.has(idx) || (q && !matchTeam);
+            out.push(`<div style="border-bottom:1px solid #1a1a1a;">
+                <div onclick="ccToggleTeam(${idx})" style="display:flex;align-items:center;gap:10px;padding:10px 4px;cursor:pointer;">
+                    ${logoImg(t.name, 24)}
+                    <div style="flex:1;min-width:0;"><div style="font-size:13px;font-weight:800;">${esc(t.name)}</div><div style="font-size:10px;color:#666;">${LEAGUE_LABEL[t.league]} · ${t.players.length} players</div></div>
+                    <div style="text-align:right;"><div style="font-size:16px;font-weight:900;color:${ovrColor(t.ovr)};">${t.ovr}</div><div style="font-size:9px;color:#555;">XI</div></div>
+                    <div style="color:#555;font-size:11px;width:10px;">${open ? '▾' : '▸'}</div>
+                </div>
+                ${open ? `<div style="padding:0 4px 10px 34px;">${players.slice().sort((a, b) => b.ovr - a.ovr).map(p => `
+                    <div style="display:flex;align-items:center;gap:8px;padding:5px 0;font-size:12px;">
+                        <span style="width:46px;font-size:10px;color:#888;font-weight:700;">${p.pos}</span>
+                        <span style="flex:1;min-width:0;font-weight:600;">${esc(p.name)}</span>
+                        <span style="font-size:10px;color:#666;">${p.n} GP</span>
+                        <span style="width:26px;text-align:right;font-weight:900;color:${ovrColor(p.ovr)};">${p.ovr}</span>
+                    </div>`).join('')}</div>` : ''}
+            </div>`);
+        });
+        return out.join('') || '<div style="color:#555;text-align:center;padding:24px 0;font-size:12px;">No matches.</div>';
+    }
+    function ratingsHTML() {
+        const tabs = [['ALL', 'All'], ['PREM', 'PL'], ['LALIGA', 'La Liga'], ['MLS', 'MLS']].map(([k, l]) =>
+            `<button onclick="ccRatingsLeague('${k}')" style="padding:7px 14px;border-radius:999px;font-size:10px;font-weight:900;letter-spacing:.05em;text-transform:uppercase;background:${(CC.rLeague || 'ALL') === k ? '#00ff85' : '#1f1f1f'};color:${(CC.rLeague || 'ALL') === k ? '#000' : '#aaa'};border:none;cursor:pointer;">${l}</button>`).join('');
+        return wrap(`
+            <div style="${LBL}">Before the draft</div>
+            <div style="font-size:22px;font-weight:900;margin:2px 0 4px;">Team and player ratings</div>
+            <div style="font-size:12px;color:#888;margin-bottom:12px;">Team rating is the average of each club's best XI. Tap a club to see its players.</div>
+            <div style="display:flex;gap:6px;margin-bottom:10px;overflow-x:auto;">${tabs}</div>
+            <input id="ccRSearch" value="${esc(CC.rQuery || '')}" oninput="ccRatingsSearch(this.value)" placeholder="Search club or player" style="width:100%;background:#111;border:1px solid #1e1e1e;border-radius:8px;padding:10px 12px;font-size:13px;color:#fff;margin-bottom:8px;outline:none;">
+            <div id="ccRList" style="background:#111;border:1px solid #1e1e1e;border-radius:10px;padding:0 12px;max-height:60vh;overflow-y:auto;">${ratingsListHTML()}</div>
+            <div style="text-align:center;margin-top:16px;">${btn('Begin draft', 'ccBeginDraft()', true)}</div>`);
     }
 
     function draftHTML() {
         const t = CC.team;
         const open = openSlots();
         const openGroups = new Set(open.map(id => SL[id].g));
-        const msg = CC.msg ? `<div style="background:rgba(239,68,68,.12);border:1px solid #ef4444;color:#fca5a5;border-radius:10px;padding:10px 12px;font-size:12px;font-weight:700;margin-bottom:12px;">${esc(CC.msg)}</div>` : '';
+        const msg = CC.msg ? `<div style="background:#1a0f0f;border:1px solid #5b2020;color:#f1a3a3;border-radius:8px;padding:9px 12px;font-size:12px;font-weight:600;margin-bottom:10px;">${esc(CC.msg)}</div>` : '';
         const rows = CC.roster.map((p, i) => {
             const eligible = openGroups.has(p.group);
-            return `<div onclick="ccPick(${i})" style="display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid #1f1f23;cursor:pointer;opacity:${eligible ? 1 : 0.4};">
-                ${photoHTML(p, 40, '#3f3f46')}
-                <div style="width:50px;text-align:center;"><span style="font-size:10px;font-weight:900;background:#27272a;border-radius:6px;padding:3px 6px;">${p.pos}</span></div>
+            return `<div onclick="ccPick(${i})" style="display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid #1a1a1a;cursor:pointer;opacity:${eligible ? 1 : 0.38};">
+                ${photoHTML(p, 38)}
+                <div style="width:46px;font-size:10px;font-weight:800;color:#999;">${p.pos}</div>
                 <div style="flex:1;min-width:0;">
-                    <div style="font-weight:800;font-size:13px;">${esc(p.name)}</div>
-                    <div style="font-size:10px;color:#71717a;">${p.n} GP · ${p.goals} G · ${p.assists} A${p.group === 'gk' || p.group === 'cb' || p.group === 'lb' || p.group === 'rb' ? ' · ' + p.cs + ' CS' : ''}${p.rating ? ' · ' + Number(p.rating).toFixed(2) + ' avg' : ''}</div>
+                    <div style="font-weight:700;font-size:13px;">${esc(p.name)}</div>
+                    <div style="font-size:10px;color:#666;">${p.n} GP · ${p.goals} G · ${p.assists} A${['gk', 'cb', 'lb', 'rb'].includes(p.group) ? ' · ' + p.cs + ' CS' : ''}${p.rating ? ' · ' + Number(p.rating).toFixed(2) : ''}</div>
                 </div>
-                <div style="font-weight:900;font-size:18px;color:${ovrColor(p.ovr)};min-width:34px;text-align:right;">${p.ovr}</div>
+                <div style="font-weight:900;font-size:17px;color:${ovrColor(p.ovr)};min-width:30px;text-align:right;">${p.ovr}</div>
             </div>`;
         }).join('');
-        return `<div class="max-w-xl mx-auto">
-            <div class="flex items-center justify-between mb-3">
-                <div class="text-[11px] font-black uppercase text-zinc-500">Draft · Round ${CC.round} of 11</div>
-                <div class="text-[11px] font-black text-[#00ff85]">${11 - open.length}/11 picked</div>
+        return wrap(`
+            <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;">
+                <div style="${LBL}">Round ${CC.round} of 11</div>
+                <div style="font-size:11px;font-weight:800;color:#00ff85;">${11 - open.length}/11</div>
             </div>
-            <div style="height:6px;background:#27272a;border-radius:99px;margin-bottom:14px;"><div style="height:6px;background:#00ff85;border-radius:99px;width:${((11 - open.length) / 11) * 100}%;"></div></div>
+            <div style="height:3px;background:#1f1f1f;margin-bottom:12px;"><div style="height:3px;background:#00ff85;width:${((11 - open.length) / 11) * 100}%;"></div></div>
             ${msg}
-            ${card(`<div style="display:flex;align-items:center;gap:12px;">${logoImg(t.name, 44)}<div><div style="font-size:18px;font-weight:900;">${esc(t.name)}</div><div style="font-size:11px;color:#71717a;">${LEAGUE_LABEL[t.league]} · pick one player</div></div></div>`)}
-            <div class="text-[10px] text-zinc-500 mb-2">Tap a slot first to target it (wrong position gets rejected), or just tap a player to place him automatically.</div>
+            ${card(`<div style="display:flex;align-items:center;gap:12px;">${logoImg(t.name, 44)}<div style="flex:1;"><div style="font-size:18px;font-weight:900;">${esc(t.name)}</div><div style="font-size:11px;color:#777;">${LEAGUE_LABEL[t.league]} · pick one player</div></div><div style="text-align:right;"><div style="font-size:20px;font-weight:900;color:${ovrColor(t.ovr)};">${t.ovr}</div><div style="font-size:9px;color:#555;">XI</div></div></div>`)}
+            <div style="font-size:11px;color:#666;margin-bottom:8px;">Tap an open slot to target it (a wrong position is rejected), or tap a player to place him automatically.</div>
             ${pitchHTML(CC.xi, { selectable: true })}
-            <div class="bg-zinc-900/60 border border-zinc-800 rounded-xl px-3 mt-4">${rows}</div>
-        </div>`;
+            <div style="background:#111;border:1px solid #1e1e1e;border-radius:10px;padding:0 10px;margin-top:12px;">${rows}</div>`);
     }
 
-    function teamRating() { const s = makeSide('You', '', CC.xi, true); return s; }
+    function teamRating() { return makeSide('You', '', CC.xi, true); }
 
     function draftDoneHTML() {
         const s = teamRating();
-        return `<div class="max-w-xl mx-auto text-center">
-            <div class="text-[11px] font-black uppercase text-[#00ff85] mb-1">Draft complete</div>
-            <h2 class="text-2xl font-black mb-1">Your XI</h2>
-            <div class="text-zinc-400 text-[12px] mb-4">Team overall <b style="color:${ovrColor(s.ovr)}">${s.ovr}</b> · ATT ${Math.round(s.att)} · MID ${Math.round(s.mid)} · DEF ${Math.round(s.def)}</div>
+        return wrap(`
+            <div style="text-align:center;margin-bottom:14px;">
+                <div style="${LBL}">Draft complete</div>
+                <div style="font-size:24px;font-weight:900;margin:2px 0;">Your XI</div>
+                <div style="font-size:12px;color:#888;">Overall <b style="color:${ovrColor(s.ovr)}">${s.ovr}</b> · ATT ${Math.round(s.att)} · MID ${Math.round(s.mid)} · DEF ${Math.round(s.def)}</div>
+            </div>
             ${pitchHTML(CC.xi, {})}
-            <div class="mt-5">${btn('Draw the groups', 'ccDrawGroups()', true)}</div>
-        </div>`;
+            <div style="text-align:center;margin-top:18px;">${btn('Draw the groups', 'ccDrawGroups()', true)}</div>`);
     }
 
     // ---------- group stage ----------
@@ -6768,13 +6902,13 @@ async function viewArticle(articleId) {
         const md = CC.md;
         const tables = CC.groups.map(g => {
             const rows = sortTable(g.table);
-            return `<div class="bg-zinc-900/60 border border-zinc-800 rounded-xl p-3 mb-3">
-                <div class="text-[11px] font-black uppercase text-zinc-500 mb-2">Group ${g.name}</div>
+            return `<div style="background:#111;border:1px solid #1e1e1e;border-radius:10px;padding:12px;margin-bottom:12px;">
+                <div style="${LBL}margin-bottom:8px;">Group ${g.name}</div>
                 <table style="width:100%;font-size:12px;border-collapse:collapse;">
                     <tr style="color:#71717a;font-size:10px;text-transform:uppercase;"><td></td><td></td><td style="text-align:center;">P</td><td style="text-align:center;">W</td><td style="text-align:center;">D</td><td style="text-align:center;">L</td><td style="text-align:center;">GD</td><td style="text-align:center;">Pts</td></tr>
                     ${rows.map((r, idx) => `<tr style="border-top:1px solid #1f1f23;${r.t.user ? 'background:rgba(0,255,133,.08);' : ''}">
-                        <td style="padding:6px 4px;color:#71717a;width:18px;">${idx + 1}</td>
-                        <td style="padding:6px 0;"><div style="display:flex;align-items:center;gap:6px;">${r.t.user ? '<span style="font-size:14px;">⭐</span>' : logoImg(r.t.name, 18)}<span style="font-weight:${r.t.user ? 900 : 700};">${esc(r.t.name)}</span><span style="font-size:9px;color:#71717a;">${r.t.ovr}</span></div></td>
+                        <td style="padding:6px 4px;color:#666;width:18px;">${idx + 1}</td>
+                        <td style="padding:6px 0;"><div style="display:flex;align-items:center;gap:6px;">${r.t.user ? youBox(18) : logoImg(r.t.name, 18)}<span style="font-weight:${r.t.user ? 900 : 700};">${esc(r.t.name)}</span><span style="font-size:9px;color:#71717a;">${r.t.ovr}</span></div></td>
                         <td style="text-align:center;">${r.p}</td><td style="text-align:center;">${r.w}</td><td style="text-align:center;">${r.d}</td><td style="text-align:center;">${r.l}</td>
                         <td style="text-align:center;">${r.gf - r.ga > 0 ? '+' : ''}${r.gf - r.ga}</td><td style="text-align:center;font-weight:900;">${r.pts}</td></tr>`).join('')}
                 </table>
@@ -6782,13 +6916,13 @@ async function viewArticle(articleId) {
         }).join('');
         const next = FIXTURES[md] ? (() => { const g = CC.groups[0]; const f = FIXTURES[md].find(([i, j]) => i === 0 || j === 0); const o = g.teams[f[0] === 0 ? f[1] : f[0]]; return o; })() : null;
         const logRows = CC.log.map(l => `<div style="display:flex;justify-content:space-between;font-size:12px;padding:6px 0;border-bottom:1px solid #1f1f23;"><span style="color:#a1a1aa;">${esc(l.stage)} vs ${esc(l.opp)}</span><b style="color:${l.us > l.them ? '#00ff85' : l.us < l.them ? '#f87171' : '#fbbf24'}">${l.us} - ${l.them}</b></div>`).join('');
-        return `<div class="max-w-xl mx-auto">
-            <div class="text-center mb-4"><div class="text-[11px] font-black uppercase text-[#00ff85]">Group stage</div><h2 class="text-xl font-black">Matchday ${Math.min(3, md + 1)} of 3</h2></div>
-            ${next ? card(`<div style="text-align:center;"><div class="text-[10px] uppercase text-zinc-500 font-black mb-2">Your next match</div><div style="display:flex;justify-content:center;align-items:center;gap:14px;font-weight:900;"><span>⭐ Your XI <span style="color:${ovrColor(CC.userSide.ovr)}">${CC.userSide.ovr}</span></span><span style="color:#71717a;">vs</span><span style="display:flex;align-items:center;gap:6px;">${logoImg(next.name, 22)}${esc(next.name)} <span style="color:${ovrColor(next.ovr)}">${next.ovr}</span></span></div></div>`) : ''}
-            <div class="text-center mb-4">${btn('Play matchday ' + (md + 1), 'ccPlayGroupMD()', true)}</div>
+        return wrap(`
+            <div style="text-align:center;margin-bottom:14px;"><div style="${LBL}">Group stage</div><div style="font-size:22px;font-weight:900;">Matchday ${Math.min(3, md + 1)} of 3</div></div>
+            ${next ? card(`<div style="text-align:center;"><div style="${LBL}margin-bottom:8px;">Your next match</div><div style="display:flex;justify-content:center;align-items:center;gap:14px;font-weight:900;font-size:13px;"><span>Your XI <span style="color:${ovrColor(CC.userSide.ovr)}">${CC.userSide.ovr}</span></span><span style="color:#71717a;">vs</span><span style="display:flex;align-items:center;gap:6px;">${logoImg(next.name, 22)}${esc(next.name)} <span style="color:${ovrColor(next.ovr)}">${next.ovr}</span></span></div></div>`) : ''}
+            <div style="text-align:center;margin-bottom:14px;">${btn('Play matchday ' + (md + 1), 'ccPlayGroupMD()', true)}</div>
             ${tables}
-            ${logRows ? card(`<div class="text-[10px] uppercase text-zinc-500 font-black mb-1">Your results</div>${logRows}`) : ''}
-        </div>`;
+            ${logRows ? card(`<div style="${LBL}margin-bottom:4px;">Your results</div>${logRows}`) : ''}
+        `);
     }
 
     // ---------- live match view ----------
@@ -6812,27 +6946,37 @@ async function viewArticle(articleId) {
     }
     function evHTML(L) {
         const evs = L.res.events.filter(e => e.min <= L.minute).slice().reverse();
+        const icon = (e) => e.type === 'goal'
+            ? '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#fff;"></span>'
+            : `<span style="display:inline-block;width:8px;height:11px;border-radius:1px;background:${e.type === 'yellow' ? '#facc15' : '#ef4444'};"></span>`;
         return evs.map(e => {
-            const name = e.side === 0 ? L.A.name : L.B.name;
-            if (e.type === 'goal') return `<div style="padding:7px 0;border-bottom:1px solid #1f1f23;font-size:12px;display:flex;gap:8px;${e.side === 1 ? 'flex-direction:row-reverse;text-align:right;' : ''}"><span style="color:#71717a;width:32px;">${e.min}'</span><span>⚽ <b>${esc(e.player)}</b>${e.assist ? ` <span style="color:#71717a;">(${esc(e.assist)})</span>` : ''}</span></div>`;
-            if (e.type === 'yellow') return `<div style="padding:5px 0;font-size:11px;color:#a1a1aa;display:flex;gap:8px;${e.side === 1 ? 'flex-direction:row-reverse;text-align:right;' : ''}"><span style="width:32px;">${e.min}'</span><span>🟨 ${esc(e.player)}</span></div>`;
-            return `<div style="padding:5px 0;font-size:11px;color:#f87171;display:flex;gap:8px;${e.side === 1 ? 'flex-direction:row-reverse;text-align:right;' : ''}"><span style="width:32px;">${e.min}'</span><span>🟥 ${esc(e.player)}${e.second ? ' (2nd yellow)' : ''}</span></div>`;
-        }).join('') || '<div style="color:#52525b;font-size:12px;padding:10px 0;text-align:center;">Kick-off...</div>';
+            const right = e.side === 1;
+            const txt = e.type === 'goal'
+                ? `<b>${esc(e.player)}</b>${e.assist ? ` <span style="color:#666;">${esc(e.assist)}</span>` : ''}`
+                : `${esc(e.player)}${e.second ? ' <span style="color:#666;">2nd yellow</span>' : ''}`;
+            return `<div style="display:flex;align-items:center;gap:8px;padding:${e.type === 'goal' ? 8 : 5}px 0;border-bottom:1px solid #1a1a1a;font-size:${e.type === 'goal' ? 12 : 11}px;color:${e.type === 'goal' ? '#fff' : '#999'};${right ? 'flex-direction:row-reverse;text-align:right;' : ''}"><span style="width:30px;color:#666;font-size:11px;">${e.min}'</span>${icon(e)}<span>${txt}</span></div>`;
+        }).join('') || '<div style="color:#555;font-size:12px;padding:12px 0;text-align:center;">Kick-off</div>';
+    }
+    function liveSide(S) {
+        return `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;">
+            ${S.user ? youBox(44) : logoImg(S.name, 44)}
+            <div style="font-weight:800;font-size:12px;text-align:center;line-height:1.2;">${esc(S.name)}</div>
+            <div style="font-size:10px;color:${ovrColor(S.ovr)};font-weight:800;">${S.ovr}</div>
+        </div>`;
     }
     function liveHTML() {
         const L = CC.live;
-        return `<div class="max-w-xl mx-auto">
-            <div class="text-center text-[11px] font-black uppercase text-zinc-500 mb-2">${esc(L.stage)}</div>
-            <div class="bg-zinc-900/60 border border-zinc-800 rounded-xl p-4 mb-3">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                    <div style="flex:1;text-align:center;">${L.A.user ? '<div style="font-size:30px;">⭐</div>' : logoImg(L.A.name, 40)}<div style="font-weight:900;font-size:13px;margin-top:4px;">${esc(L.A.name)}</div><div style="font-size:10px;color:${ovrColor(L.A.ovr)};">OVR ${L.A.ovr}</div></div>
-                    <div style="text-align:center;min-width:90px;"><div id="ccScore" style="font-size:34px;font-weight:900;"></div><div id="ccClock" style="font-size:12px;color:#00ff85;font-weight:900;"></div></div>
-                    <div style="flex:1;text-align:center;">${L.B.user ? '<div style="font-size:30px;">⭐</div>' : logoImg(L.B.name, 40)}<div style="font-weight:900;font-size:13px;margin-top:4px;">${esc(L.B.name)}</div><div style="font-size:10px;color:${ovrColor(L.B.ovr)};">OVR ${L.B.ovr}</div></div>
+        return wrap(`
+            <div style="${LBL}text-align:center;margin-bottom:8px;">${esc(L.stage)}</div>
+            <div style="${P0}padding:16px 10px;margin-bottom:10px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                    ${liveSide(L.A)}
+                    <div style="text-align:center;min-width:92px;"><div id="ccScore" style="font-size:32px;font-weight:900;line-height:1;"></div><div id="ccClock" style="font-size:11px;color:#00ff85;font-weight:800;margin-top:6px;"></div></div>
+                    ${liveSide(L.B)}
                 </div>
             </div>
-            <div id="ccFeed" class="bg-zinc-900/60 border border-zinc-800 rounded-xl px-3 py-1 mb-3" style="min-height:120px;"></div>
-            <div id="ccLiveBtn" class="text-center"></div>
-        </div>`;
+            <div id="ccFeed" style="${P0}padding:2px 12px;margin-bottom:12px;min-height:120px;"></div>
+            <div id="ccLiveBtn" style="text-align:center;"></div>`);
     }
     function updateLive() {
         const L = CC.live; if (!L) return;
@@ -6865,31 +7009,30 @@ async function viewArticle(articleId) {
         CC.log.push({ stage: 'Group stage', opp: userQual ? 'Qualified for the knockouts' : 'Eliminated', us: null, them: null, note: true });
     }
 
-    function koSideLabel(s) { return s ? `${s.user ? '⭐ ' : ''}${esc(s.name)}` : 'TBD'; }
+    function koSideLabel(s) { return s ? esc(s.name) : 'TBD'; }
     function koHTML() {
-        const rounds = CC.ko.map((r, ri) => `<div class="bg-zinc-900/60 border border-zinc-800 rounded-xl p-3 mb-3">
-            <div class="text-[11px] font-black uppercase mb-2" style="color:${ri === CC.koRound ? '#00ff85' : '#71717a'};">${r.name}</div>
+        const rounds = CC.ko.map((r, ri) => `<div style="${P0}padding:12px;margin-bottom:12px;">
+            <div style="${LBL}margin-bottom:8px;color:${ri === CC.koRound ? '#00ff85' : '#777'};">${r.name}</div>
             ${r.matches.map(mt => {
                 const sc = mt.res ? `${mt.res.goals[0]} - ${mt.res.goals[1]}${mt.res.pens ? ` <span style="font-size:10px;color:#a1a1aa;">(p ${mt.res.pens.a}-${mt.res.pens.b})</span>` : mt.res.et ? ' <span style="font-size:10px;color:#a1a1aa;">(aet)</span>' : ''}` : 'v';
                 const w = mt.winner;
                 const isUser = (mt.A && mt.A.user) || (mt.B && mt.B.user);
                 return `<div style="display:flex;align-items:center;gap:8px;padding:8px 6px;border-radius:8px;margin-bottom:4px;${isUser ? 'background:rgba(0,255,133,.08);' : 'background:#111114;'}">
-                    <div style="flex:1;display:flex;align-items:center;gap:6px;justify-content:flex-end;text-align:right;font-size:12px;font-weight:${w === 0 ? 900 : 600};color:${w === 1 ? '#71717a' : '#fff'};">${koSideLabel(mt.A)} ${mt.A && !mt.A.user ? logoImg(mt.A.name, 18) : ''}</div>
+                    <div style="flex:1;display:flex;align-items:center;gap:6px;justify-content:flex-end;text-align:right;font-size:12px;font-weight:${w === 0 ? 900 : 600};color:${w === 1 ? '#71717a' : '#fff'};">${koSideLabel(mt.A)} ${mt.A ? (mt.A.user ? youBox(18) : logoImg(mt.A.name, 18)) : ''}</div>
                     <div style="min-width:64px;text-align:center;font-weight:900;font-size:13px;">${sc}</div>
-                    <div style="flex:1;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:${w === 1 ? 900 : 600};color:${w === 0 ? '#71717a' : '#fff'};">${mt.B && !mt.B.user ? logoImg(mt.B.name, 18) : ''} ${koSideLabel(mt.B)}</div>
+                    <div style="flex:1;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:${w === 1 ? 900 : 600};color:${w === 0 ? '#71717a' : '#fff'};">${mt.B ? (mt.B.user ? youBox(18) : logoImg(mt.B.name, 18)) : ''} ${koSideLabel(mt.B)}</div>
                 </div>`;
             }).join('')}
         </div>`).join('');
         const over = CC.koRound >= 3;
         let action;
         if (over) action = btn('See final summary', 'ccFinish()', true);
-        else if (CC.userOut) action = `<div class="text-[12px] text-zinc-400 mb-3">Your run ended in the ${esc(CC.userOut)}.</div>` + btn('Simulate rest of tournament', 'ccSimRest()', true);
+        else if (CC.userOut) action = `<div style="font-size:12px;color:#999;margin-bottom:10px;">Your run ended in the ${esc(CC.userOut)}.</div>` + btn('Simulate rest of tournament', 'ccSimRest()', true);
         else action = btn('Play ' + CC.ko[CC.koRound].name.toLowerCase(), 'ccPlayKO()', true);
-        return `<div class="max-w-xl mx-auto">
-            <div class="text-center mb-4"><div class="text-[11px] font-black uppercase text-[#00ff85]">Knockout stage</div><h2 class="text-xl font-black">${over ? 'Tournament complete' : CC.ko[CC.koRound].name}</h2>${over && CC.champion ? `<div class="mt-2 text-[13px]">🏆 Champions: <b>${koSideLabel(CC.champion)}</b></div>` : ''}</div>
-            <div class="text-center mb-4">${action}</div>
-            ${rounds}
-        </div>`;
+        return wrap(`
+            <div style="text-align:center;margin-bottom:14px;"><div style="${LBL}">Knockout stage</div><div style="font-size:22px;font-weight:900;">${over ? 'Tournament complete' : CC.ko[CC.koRound].name}</div>${over && CC.champion ? `<div style="margin-top:6px;font-size:13px;color:#bbb;">Champions: <b style="color:#fff;">${koSideLabel(CC.champion)}</b></div>` : ''}</div>
+            <div style="text-align:center;margin-bottom:14px;">${action}</div>
+            ${rounds}`);
     }
 
     function fillNextRound(ri) {
@@ -6928,27 +7071,25 @@ async function viewArticle(articleId) {
     function summaryHTML() {
         const s = CC.userSide || teamRating();
         const champ = CC.champion && CC.champion.user;
-        const result = champ ? '🏆 Continental Cup Champions' : CC.userOut ? `Eliminated · ${CC.userOut}` : 'Completed';
+        const result = champ ? 'Continental Cup Champions' : CC.userOut ? `Eliminated · ${CC.userOut}` : 'Completed';
         const scorers = Object.entries(CC.userStats).map(([n, v]) => ({ n, ...v })).sort((a, b) => (b.g * 2 + b.a) - (a.g * 2 + a.a)).slice(0, 5);
         const logRows = CC.log.filter(l => !l.note).map(l => `<div style="display:flex;justify-content:space-between;font-size:12px;padding:6px 0;border-bottom:1px solid #1f1f23;"><span style="color:#a1a1aa;">${esc(l.stage)} vs ${esc(l.opp)}</span><b style="color:${l.us > l.them || (l.us === l.them && l.pens && l.pens[0] > l.pens[1]) ? '#00ff85' : l.us < l.them || (l.pens && l.pens[0] < l.pens[1]) ? '#f87171' : '#fbbf24'}">${l.us} - ${l.them}${l.pens ? ` (p ${l.pens[0]}-${l.pens[1]})` : ''}</b></div>`).join('');
         const draftRows = [...SLOT_IDS].map(id => CC.xi[id]).sort((a, b) => (a.round === '-' ? 99 : a.round) - (b.round === '-' ? 99 : b.round)).map(p => `<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #1f1f23;font-size:12px;">
             <span style="width:26px;color:#71717a;font-weight:800;">${p.round === '-' ? 'Auto' : 'R' + p.round}</span>${photoHTML(p, 30, ovrColor(p.ovr))}
             <span style="flex:1;font-weight:700;">${esc(p.name)} <span style="color:#71717a;font-weight:600;">${p.pos}</span></span>
             <span style="color:#71717a;font-size:10px;">${esc(p.team)}</span><b style="color:${ovrColor(p.ovr)};min-width:24px;text-align:right;">${p.ovr}</b></div>`).join('');
-        return `<div class="max-w-xl mx-auto">
-            <div class="text-center mb-4">
-                <div class="text-5xl mb-2">${champ ? '🏆' : '📋'}</div>
-                <div class="text-[11px] font-black uppercase text-[#00ff85]">Final summary</div>
-                <h2 class="text-2xl font-black">${result}</h2>
-                ${CC.champion && !champ ? `<div class="text-[12px] text-zinc-400 mt-1">Winners: ${koSideLabel(CC.champion)}</div>` : ''}
-                <div class="text-zinc-400 text-[12px] mt-2">Team overall <b style="color:${ovrColor(s.ovr)}">${s.ovr}</b> · ATT ${Math.round(s.att)} · MID ${Math.round(s.mid)} · DEF ${Math.round(s.def)}</div>
+        return wrap(`
+            <div style="text-align:center;margin-bottom:14px;">
+                <div style="${LBL}">Final summary</div>
+                <div style="font-size:24px;font-weight:900;margin:2px 0;">${result}</div>
+                ${CC.champion && !champ ? `<div style="font-size:12px;color:#999;">Winners: ${koSideLabel(CC.champion)}</div>` : ''}
+                <div style="font-size:12px;color:#888;margin-top:6px;">Overall <b style="color:${ovrColor(s.ovr)}">${s.ovr}</b> · ATT ${Math.round(s.att)} · MID ${Math.round(s.mid)} · DEF ${Math.round(s.def)}</div>
             </div>
             ${pitchHTML(CC.xi, {})}
-            ${card(`<div class="text-[10px] uppercase text-zinc-500 font-black mb-1">Draft recap</div>${draftRows}`, 'margin-top:16px;')}
-            ${logRows ? card(`<div class="text-[10px] uppercase text-zinc-500 font-black mb-1">Tournament results</div>${logRows}`) : ''}
-            ${scorers.length ? card(`<div class="text-[10px] uppercase text-zinc-500 font-black mb-1">Top performers</div>${scorers.map(x => `<div style="display:flex;justify-content:space-between;font-size:12px;padding:6px 0;border-bottom:1px solid #1f1f23;"><span style="font-weight:700;">${esc(x.n)}</span><span style="color:#a1a1aa;">${x.g} G · ${x.a} A</span></div>`).join('')}`) : ''}
-            <div class="text-center mt-2">${btn('Play again', 'ccRestart()', true)}</div>
-        </div>`;
+            ${card(`<div style="${LBL}margin-bottom:4px;">Draft recap</div>${draftRows}`, 'margin-top:14px;')}
+            ${logRows ? card(`<div style="${LBL}margin-bottom:4px;">Tournament results</div>${logRows}`) : ''}
+            ${scorers.length ? card(`<div style="${LBL}margin-bottom:4px;">Top performers</div>${scorers.map(x => `<div style="display:flex;justify-content:space-between;font-size:12px;padding:6px 0;border-bottom:1px solid #1a1a1a;"><span style="font-weight:700;">${esc(x.n)}</span><span style="color:#999;">${x.g} G · ${x.a} A</span></div>`).join('')}`) : ''}
+            <div style="text-align:center;margin-top:8px;">${btn('Play again', 'ccRestart()', true)}</div>`);
     }
 
     // ---------- public handlers ----------
@@ -6966,16 +7107,30 @@ async function viewArticle(articleId) {
         try { CC.pool = await buildPool(); } catch (e) { CC.pool = []; }
         if (!CC.pool || CC.pool.length < 16) {
             CC.phase = 'intro';
-            el().innerHTML = `<div class="text-center text-zinc-400 py-12 text-[13px]">Not enough player data loaded yet to run the draft (need at least 16 teams with rated players).<br><br>${btn('Back', 'ccRestart()', false)}</div>`;
+            el().innerHTML = `<div style="text-align:center;color:#999;padding:48px 0;font-size:13px;">Not enough player data loaded yet to run the draft (need at least 16 teams with rated players).<br><br>${btn('Back', 'ccRestart()', false)}</div>`;
             return;
         }
+        CC.pool.sort((a, b) => b.ovr - a.ovr);
+        CC.rLeague = 'ALL'; CC.rQuery = ''; CC.rOpen = new Set();
+        CC.phase = 'ratings'; render();
+    };
+    root.ccBeginDraft = function () {
         CC.used = new Set(); CC.xi = {}; CC.round = 1; CC.msg = ''; CC.selSlot = null;
         assignTeam();
         CC.phase = 'draft'; render();
     };
+    root.ccRatingsLeague = function (k) { CC.rLeague = k; render(true); };
+    root.ccRatingsSearch = function (v) {
+        CC.rQuery = v;
+        const l = document.getElementById('ccRList'); if (l) l.innerHTML = ratingsListHTML();
+    };
+    root.ccToggleTeam = function (i) {
+        if (CC.rOpen.has(i)) CC.rOpen.delete(i); else CC.rOpen.add(i);
+        const l = document.getElementById('ccRList'); if (l) { const y = l.scrollTop; l.innerHTML = ratingsListHTML(); l.scrollTop = y; }
+    };
     root.ccSelectSlot = function (id) {
         if (CC.phase !== 'draft' || CC.xi[id]) return;
-        CC.selSlot = CC.selSlot === id ? null : id; CC.msg = ''; render();
+        CC.selSlot = CC.selSlot === id ? null : id; CC.msg = ''; render(true);
     };
     root.ccPick = function (i) {
         if (CC.phase !== 'draft') return;
@@ -6984,13 +7139,13 @@ async function viewArticle(articleId) {
         if (slot) {
             if (SL[slot].g !== p.group) {
                 CC.msg = `Rejected: ${p.name} is a ${p.pos}, he can't be drafted at ${SL[slot].label}.`;
-                render(); return;
+                render(true); return;
             }
         } else {
             slot = SLOT_IDS.find(id => !CC.xi[id] && SL[id].g === p.group);
             if (!slot) {
                 CC.msg = `Rejected: ${p.name} is a ${p.pos} and you have no open ${p.pos} slot left.`;
-                render(); return;
+                render(true); return;
             }
         }
         CC.xi[slot] = { ...p, slotOvr: p.ovr, round: CC.round };
