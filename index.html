@@ -291,10 +291,12 @@
                     <button id="stat-btn-PREM" onclick="renderStats('PREM')" class="league-btn text-[10px] font-black bg-zinc-800 px-5 py-2.5 rounded-full whitespace-nowrap active-league">PREMIER LEAGUE</button>
                     <button id="stat-btn-LALIGA" onclick="renderStats('LALIGA')" class="league-btn text-[10px] font-black bg-zinc-800 px-5 py-2.5 rounded-full whitespace-nowrap">LA LIGA</button>
                     <button id="stat-btn-BUND" onclick="renderStats('BUND')" class="league-btn text-[10px] font-black bg-zinc-800 px-5 py-2.5 rounded-full whitespace-nowrap">BUNDESLIGA</button>
+                    <button id="stat-btn-UCL" onclick="renderStats('UCL')" class="league-btn text-[10px] font-black bg-zinc-800 px-5 py-2.5 rounded-full whitespace-nowrap">UCL</button>
+                    <button id="stat-btn-EUROPA" onclick="renderStats('EUROPA')" class="league-btn text-[10px] font-black bg-zinc-800 px-5 py-2.5 rounded-full whitespace-nowrap">UEL</button>
+                    <button id="stat-btn-UECL" onclick="renderStats('UECL')" class="league-btn text-[10px] font-black bg-zinc-800 px-5 py-2.5 rounded-full whitespace-nowrap">UECL</button>
+                    <button id="stat-btn-COMBINED" onclick="renderStats('COMBINED')" class="league-btn text-[10px] font-black bg-zinc-800 px-5 py-2.5 rounded-full whitespace-nowrap">COMBINED</button>
                     <button id="stat-btn-MLS" onclick="renderStats('MLS')" class="league-btn text-[10px] font-black bg-zinc-800 px-5 py-2.5 rounded-full whitespace-nowrap">MLS</button>
                     <button id="stat-btn-WC2026" onclick="renderStats('WC2026')" class="league-btn text-[10px] font-black bg-zinc-800 px-5 py-2.5 rounded-full whitespace-nowrap">WC</button>
-                    <button id="stat-btn-UCL" onclick="renderStats('UCL')" class="league-btn text-[10px] font-black bg-zinc-800 px-5 py-2.5 rounded-full whitespace-nowrap">UCL</button>
-                    <button id="stat-btn-COMBINED" onclick="renderStats('COMBINED')" class="league-btn text-[10px] font-black bg-zinc-800 px-5 py-2.5 rounded-full whitespace-nowrap">COMBINED</button>
                 </div>
                 <div id="statsContent" class="px-4"></div>
             </div>
@@ -2169,6 +2171,22 @@ const STATS_URLS = {
         ratingsLog: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTPHph5ho2gGUPDfAzZKxxBTJF4my77L9Up76fLYU4CcEG1bqDFwK9HqB1bzUziF0mIPdSB9jymXRjj/pub?gid=812230696&single=true&output=csv',
         avgRatings: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTPHph5ho2gGUPDfAzZKxxBTJF4my77L9Up76fLYU4CcEG1bqDFwK9HqB1bzUziF0mIPdSB9jymXRjj/pub?gid=692292778&single=true&output=csv'
     },
+    EUROPA: {
+        goals: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vS42kMKlWI31F4mG-aHMpAhs60VI9g420AQn4XeDsaz0ErGsrO70EOB3gyxA02c9faffIBx4tQ-3zpi/pub?gid=0&single=true&output=csv',
+        assists: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vS42kMKlWI31F4mG-aHMpAhs60VI9g420AQn4XeDsaz0ErGsrO70EOB3gyxA02c9faffIBx4tQ-3zpi/pub?gid=1828601090&single=true&output=csv',
+        cleanSheets: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vS42kMKlWI31F4mG-aHMpAhs60VI9g420AQn4XeDsaz0ErGsrO70EOB3gyxA02c9faffIBx4tQ-3zpi/pub?gid=1875623411&single=true&output=csv',
+        yellowCards: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vS42kMKlWI31F4mG-aHMpAhs60VI9g420AQn4XeDsaz0ErGsrO70EOB3gyxA02c9faffIBx4tQ-3zpi/pub?gid=1773458327&single=true&output=csv',
+        redCards: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vS42kMKlWI31F4mG-aHMpAhs60VI9g420AQn4XeDsaz0ErGsrO70EOB3gyxA02c9faffIBx4tQ-3zpi/pub?gid=2097464999&single=true&output=csv',
+        ratingsLog: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vS42kMKlWI31F4mG-aHMpAhs60VI9g420AQn4XeDsaz0ErGsrO70EOB3gyxA02c9faffIBx4tQ-3zpi/pub?gid=812230696&single=true&output=csv',
+    },
+    UECL: {
+        goals: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTAtVlyvWI4tvkQ_jDDytsNhD4qQ0um8V81EAnecLeSNsnrWkvNFDY_5Hz5bFYkQrHop-KxjOKe9AcF/pub?gid=0&single=true&output=csv',
+        assists: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTAtVlyvWI4tvkQ_jDDytsNhD4qQ0um8V81EAnecLeSNsnrWkvNFDY_5Hz5bFYkQrHop-KxjOKe9AcF/pub?gid=1828601090&single=true&output=csv',
+        cleanSheets: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTAtVlyvWI4tvkQ_jDDytsNhD4qQ0um8V81EAnecLeSNsnrWkvNFDY_5Hz5bFYkQrHop-KxjOKe9AcF/pub?gid=1875623411&single=true&output=csv',
+        yellowCards: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTAtVlyvWI4tvkQ_jDDytsNhD4qQ0um8V81EAnecLeSNsnrWkvNFDY_5Hz5bFYkQrHop-KxjOKe9AcF/pub?gid=1773458327&single=true&output=csv',
+        redCards: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTAtVlyvWI4tvkQ_jDDytsNhD4qQ0um8V81EAnecLeSNsnrWkvNFDY_5Hz5bFYkQrHop-KxjOKe9AcF/pub?gid=2097464999&single=true&output=csv',
+        ratingsLog: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTAtVlyvWI4tvkQ_jDDytsNhD4qQ0um8V81EAnecLeSNsnrWkvNFDY_5Hz5bFYkQrHop-KxjOKe9AcF/pub?gid=812230696&single=true&output=csv',
+    },
     WC2026: {
         goals: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRMSx7Qn7j4pyMGvzlnxejZ56JFBnkkpfsHi9MqZmYCu996ATM2C7bSjdOhGu1zBnV3oJSarsvGyYKs/pub?gid=0&single=true&output=csv',
         assists: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRMSx7Qn7j4pyMGvzlnxejZ56JFBnkkpfsHi9MqZmYCu996ATM2C7bSjdOhGu1zBnV3oJSarsvGyYKs/pub?gid=1828601090&single=true&output=csv',
@@ -3622,6 +3640,8 @@ async function _loadStatsImpl(league) {
                     if (!p) return;
 
                     p.matches = (p.matches || 0) + 1;
+                    const posO = (r.Position || r.Pos || r['position'] || '').toString().trim();
+                    if (posO && !p.position) p.position = posO;
                     // Store rating with row index (CSV row = idx + 2 because of header)
                     p.recentRatings.push({ rating, rowIndex: idx + 2, league });
                 });
@@ -3648,9 +3668,20 @@ async function _loadStatsImpl(league) {
                     if (!p) return;
 
                     p.matches = (p.matches || 0) + 1;
+                    if (position && !p.position) p.position = position;
                     p.recentRatings.push({ date, opponent: opp, rating, score: score || '' });
                 });
             }
+        }
+
+        // No average-rating sheet for this competition: derive averages from the ratings log
+        if (!src.avgRatings) {
+            Object.values(data.players).forEach(pl => {
+                const rs = (pl.recentRatings || []).map(x => x.rating).filter(x => typeof x === 'number' && !isNaN(x));
+                if (!rs.length) return;
+                pl.avgRating = Math.round((rs.reduce((a, b) => a + b, 0) / rs.length) * 100) / 100;
+                data.ratings.push({ name: pl.name, value: pl.avgRating, team: pl.team, league, key: pl.key, matches: pl.matches || rs.length });
+            });
         }
 
         const dedupeByKey = (arr) => {
@@ -3830,12 +3861,55 @@ function _teamLeaders(players, league){
         ratingSorted = ratingsWith5Plus.length > 0 ? ratingsWith5Plus : valid.slice().sort((a,b)=> (Number(b.avgRating||0))-(Number(a.avgRating||0)));
     }
 
-    const appsSorted = valid.slice().sort((a,b)=> ((b.matches||0)-(a.matches||0)) || (a.name||'').localeCompare(b.name||''));
     const goalsLeader = goalsSorted[0] || null;
     const assistsLeader = assistsSorted[0] || null;
     const ratingLeader = ratingSorted[0] || null;
 
-    return { goalsLeader, assistsLeader, ratingLeader, goalsSorted, assistsSorted, ratingSorted, appsSorted };
+    return { goalsLeader, assistsLeader, ratingLeader, goalsSorted, assistsSorted, ratingSorted };
+}
+
+/* Full team stats table: every player on the team, all stats, click a column header to rank by it */
+function renderTeamStatsTable(sortKey) {
+    const box = document.getElementById('teamStatsTable');
+    if (!box) return;
+    window.__teamTableSort = sortKey || 'ga';
+    const players = (currentTeamPlayersList || []).filter(p => p && p.name);
+    const num = (v) => Number(v) || 0;
+    const cols = [
+        { k: 'gp', l: 'GP', v: p => num(p.matches) },
+        { k: 'g', l: 'G', v: p => num(p.goals) },
+        { k: 'a', l: 'A', v: p => num(p.assists) },
+        { k: 'ga', l: 'G+A', v: p => num(p.goals) + num(p.assists) },
+        { k: 'cs', l: 'CS', v: p => num(p.cleanSheets) },
+        { k: 'yc', l: 'YC', v: p => num(p.yellowCards) },
+        { k: 'rc', l: 'RC', v: p => num(p.redCards) },
+        { k: 'r', l: 'RTG', v: p => num(p.avgRating) }
+    ];
+    const cur = cols.find(c => c.k === window.__teamTableSort) || cols[3];
+    const sorted = players.slice().sort((x, y) =>
+        (cur.v(y) - cur.v(x)) || (num(y.goals) + num(y.assists)) - (num(x.goals) + num(x.assists)) || (x.name || '').localeCompare(y.name || ''));
+    const head = cols.map(c => `<th class="text-center px-2 py-2 cursor-pointer select-none ${c.k === cur.k ? 'text-[#00ff85]' : ''}" onclick="renderTeamStatsTable('${c.k}')">${c.l}${c.k === cur.k ? ' ▼' : ''}</th>`).join('');
+    const rows = sorted.map((p, i) => {
+        const cells = cols.map(c => {
+            const val = c.v(p);
+            const txt = c.k === 'r' ? (val ? _fmtRating(p.avgRating) : '-') : val;
+            return `<td class="text-center px-2 py-2 font-mono ${c.k === cur.k ? 'text-[#00ff85] font-black' : ''}">${txt}</td>`;
+        }).join('');
+        return `<tr class="border-b border-zinc-800/40 last:border-b-0">
+            <td class="pl-3 pr-2 py-2 text-[10px] font-black text-zinc-500">${i + 1}</td>
+            <td class="py-2 pr-3 font-bold whitespace-nowrap cursor-pointer hover:text-[#00ff85]" onclick="viewPlayer('${_jsEscapeSingle(p.key)}')">${p.name}</td>
+            ${cells}</tr>`;
+    }).join('');
+    box.innerHTML = `
+        <div class="text-[10px] font-black text-zinc-500 uppercase mb-2">Team Stats Leaderboard <span class="normal-case text-zinc-600">(tap a column to rank)</span></div>
+        <div class="bg-zinc-900/40 border border-zinc-800 rounded-xl overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead><tr class="text-[10px] font-black text-zinc-500 uppercase border-b border-zinc-800">
+                    <th class="pl-3 pr-2 py-2 text-left">#</th><th class="py-2 pr-3 text-left">Player</th>${head}
+                </tr></thead>
+                <tbody>${rows || '<tr><td colspan="10" class="text-zinc-500 text-sm py-3 text-center">No data yet.</td></tr>'}</tbody>
+            </table>
+        </div>`;
 }
 
 function showTeamLeaderboard(type){
@@ -3843,24 +3917,22 @@ function showTeamLeaderboard(type){
     if (!box) return;
 
     const players = currentTeamPlayersList || [];
-    const { goalsSorted, assistsSorted, ratingSorted, appsSorted } = _teamLeaders(players, currentTeamLeague);
+    const { goalsSorted, assistsSorted, ratingSorted } = _teamLeaders(players, currentTeamLeague);
 
     let title = '';
     let list = [];
     if (type === 'goals') { title = 'Goals Leaderboard'; list = goalsSorted; }
     else if (type === 'assists') { title = 'Assists Leaderboard'; list = assistsSorted; }
-    else if (type === 'apps') { title = 'Appearances'; list = appsSorted; }
     else { title = 'Match Rating Leaderboard'; list = ratingSorted; }
     const filteredList = (list || []).filter(p => {
         if (!p || !p.name) return false;
         if (type === 'goals') return (p.goals || 0) > 0;
         if (type === 'assists') return (p.assists || 0) > 0;
-        if (type === 'apps') return (p.matches || 0) > 0;
         return Number(p.avgRating || 0) > 0;
     });
 
     const rows = filteredList.map((p, idx) => {
-        const val = type === 'goals' ? (p.goals||0) : type === 'assists' ? (p.assists||0) : type === 'apps' ? (p.matches||0) : _fmtRating(p.avgRating);
+        const val = type === 'goals' ? (p.goals||0) : type === 'assists' ? (p.assists||0) : _fmtRating(p.avgRating);
         return `
             <div class="flex items-center justify-between py-2 border-b border-zinc-800/40 last:border-b-0">
                 <div class="flex items-center gap-3">
@@ -3892,18 +3964,39 @@ async function renderStats(lg) {
     }
 
     if (lg === 'COMBINED') {
-        await Promise.all([loadStats('PREM'), loadStats('LALIGA'), loadStats('MLS')]);
+        // Domestic leagues first, then European competitions (merged into the same player when name + club match)
+        const CL = ['PREM', 'LALIGA', 'MLS', 'UCL', 'EUROPA', 'UECL'];
+        const isEuro = (l) => l === 'UCL' || l === 'EUROPA' || l === 'UECL';
+        await Promise.all(CL.map(l => loadStats(l)));
 
-        const cloneArr = (arr) => (arr || []).map(x => ({ ...x }));
-
-        const combined = { goals: [], assists: [], cleanSheets: [], yellowCards: [], redCards: [], ratings: [], players: {}, loaded: true };
-        ['PREM','LALIGA','MLS'].forEach(l => {
-            const d = statsData[l] || {};
-            combined.goals = combined.goals.concat(cloneArr(d.goals || []));
-            combined.assists = combined.assists.concat(cloneArr(d.assists || []));
-            combined.cleanSheets = combined.cleanSheets.concat(cloneArr(d.cleanSheets || []));
-            combined.ratings = combined.ratings.concat(cloneArr(d.ratings || []));
-            Object.assign(combined.players, d.players || {});
+        const merged = {};
+        const byName = {};
+        CL.forEach(l => {
+            Object.values((statsData[l] && statsData[l].players) || {}).forEach(pl => {
+                if (!pl || !pl.name) return;
+                const nm = _normMatch(pl.name);
+                let k = nm + '|' + _normMatch(canonicalTeamName(pl.team));
+                if (!merged[k] && isEuro(l)) {
+                    const dom = (byName[nm] || []).filter(x => !isEuro(merged[x].leagues[0]));
+                    if (dom.length === 1) k = dom[0];
+                }
+                if (!merged[k]) {
+                    merged[k] = { key: pl.key, name: pl.name, team: pl.team, teamKey: pl.teamKey, league: l, leagues: [l],
+                        position: pl.position || '', photoUrl: pl.photoUrl || '', goals: 0, assists: 0, cleanSheets: 0,
+                        yellowCards: 0, redCards: 0, matches: 0, avgRating: null, recentRatings: [], _rs: 0, _rn: 0 };
+                    (byName[nm] = byName[nm] || []).push(k);
+                }
+                const m = merged[k];
+                if (!m.leagues.includes(l)) m.leagues.push(l);
+                if (!m.position && pl.position) m.position = pl.position;
+                m.goals += pl.goals || 0;
+                m.assists += pl.assists || 0;
+                m.cleanSheets += pl.cleanSheets || 0;
+                m.yellowCards += pl.yellowCards || 0;
+                m.redCards += pl.redCards || 0;
+                m.matches += pl.matches || 0;
+                if (pl.avgRating) { const w = pl.matches || 1; m._rs += pl.avgRating * w; m._rn += w; }
+            });
         });
 
         const rankInt = (arr) => {
@@ -3914,9 +4007,23 @@ async function renderStats(lg) {
             arr.sort((a,b) => (parseFloat(b.value) || 0) - (parseFloat(a.value) || 0));
             arr.forEach((x,i)=>x.rank=i+1);
         };
+        const combined = { goals: [], assists: [], cleanSheets: [], yellowCards: [], redCards: [], ratings: [], players: {}, loaded: true };
+        Object.values(merged).forEach(m => {
+            if (m._rn) m.avgRating = Math.round((m._rs / m._rn) * 100) / 100;
+            combined.players[m.key] = m;
+            const row = (v) => ({ name: m.name, value: v, team: m.team, league: m.league, key: m.key });
+            if (m.goals > 0) combined.goals.push(row(m.goals));
+            if (m.assists > 0) combined.assists.push(row(m.assists));
+            if (m.cleanSheets > 0) combined.cleanSheets.push(row(m.cleanSheets));
+            if (m.yellowCards > 0) combined.yellowCards.push(row(m.yellowCards));
+            if (m.redCards > 0) combined.redCards.push(row(m.redCards));
+            if (m.avgRating) combined.ratings.push({ ...row(m.avgRating), matches: m.matches });
+        });
         rankInt(combined.goals);
         rankInt(combined.assists);
         rankInt(combined.cleanSheets);
+        rankInt(combined.yellowCards);
+        rankInt(combined.redCards);
         rankFloat(combined.ratings);
 
         statsData.COMBINED = combined;
@@ -4226,8 +4333,7 @@ async function viewTeam(teamName, league) {
     currentTeamLeague = league;
     currentTeamName = teamName;
 
-    const { goalsLeader, assistsLeader, ratingLeader, appsSorted } = _teamLeaders(teamPlayers, league);
-    const appsLeader = (appsSorted && appsSorted[0] && (appsSorted[0].matches||0) > 0) ? appsSorted[0] : null;
+    const { goalsLeader, assistsLeader, ratingLeader } = _teamLeaders(teamPlayers, league);
 
     const teamMatchesAll = allMatches
         .filter(m => m.league === league && (m.homeKey === tk || m.awayKey === tk))
@@ -4282,18 +4388,11 @@ async function viewTeam(teamName, league) {
                 </div>
                 <div class="text-[10px] text-zinc-500 mt-1">Tap to view full ratings leaderboard</div>
             </div>
-
-            <div class="leader-pill" onclick="showTeamLeaderboard('apps')">
-                <div class="text-[10px] font-black text-zinc-500 uppercase">Appearances</div>
-                <div class="mt-1 flex items-center justify-between">
-                    <div class="font-black">${appsLeader ? appsLeader.name : '-'}</div>
-                    <div class="font-black text-[#00ff85] font-mono">${appsLeader ? (appsLeader.matches||0) : '-'}</div>
-                </div>
-                <div class="text-[10px] text-zinc-500 mt-1">Tap to view all players' appearances</div>
-            </div>
         </div>
 
         <div id="teamLeaderboard" class="mt-4"></div>
+
+        <div id="teamStatsTable" class="mt-4"></div>
 
         <div class="mt-4 stat-card">
             <div class="text-[10px] font-black text-zinc-500 uppercase">Players</div>
@@ -4325,6 +4424,7 @@ async function viewTeam(teamName, league) {
     `;
 
     showTeamLeaderboard('goals');
+    renderTeamStatsTable(window.__teamTableSort || 'ga');
 }
 
 async function viewPlayer(playerKeyOrName) {
@@ -4337,7 +4437,7 @@ async function viewPlayer(playerKeyOrName) {
 
     const parts = _splitPlayerKey(playerKeyOrName);
     if (parts.league) await loadStats(parts.league);
-    await Promise.all([loadStats('PREM'), loadStats('LALIGA'), loadStats('MLS'), loadStats('UCL')]);
+    await Promise.all(['PREM','LALIGA','MLS','UCL','EUROPA','UECL'].map(l => loadStats(l)));
 
     // Also load player profiles (nationality, height, foot, market value)
     await loadPlayerProfiles();
@@ -4354,7 +4454,7 @@ async function viewPlayer(playerKeyOrName) {
             if (m && pool[m.key]) playerData = pool[m.key];
         }
     } else {
-        for (const lg of ['PREM', 'LALIGA', 'MLS', 'UCL']) {
+        for (const lg of ['PREM', 'LALIGA', 'MLS', 'UCL', 'EUROPA', 'UECL']) {
             const pool = statsData[lg].players || {};
             if (pool[playerKeyOrName]) { playerData = pool[playerKeyOrName]; break; }
         }
@@ -4362,12 +4462,12 @@ async function viewPlayer(playerKeyOrName) {
 
     if (!playerData) {
         const candidates = [];
-        ['PREM','LALIGA','MLS','UCL'].forEach(lg => {
+        ['PREM','LALIGA','MLS','UCL','EUROPA','UECL'].forEach(lg => {
             Object.values(statsData[lg].players || {}).forEach(p => candidates.push({ key: p.key, name: p.name, team: p.team }));
         });
         const m = _bestFuzzyPlayerMatch(playerKeyOrName, candidates);
         if (m) {
-            for (const lg of ['PREM','LALIGA','MLS','UCL']) {
+            for (const lg of ['PREM','LALIGA','MLS','UCL','EUROPA','UECL']) {
                 const pool = statsData[lg].players || {};
                 if (pool[m.key]) { playerData = pool[m.key]; break; }
             }
@@ -4390,7 +4490,7 @@ async function viewPlayer(playerKeyOrName) {
     const mvStr        = formatMV(mvGBP);
     
     // Calculate per-competition stats
-    const allLeagues = ['PREM', 'LALIGA', 'MLS', 'UCL'];
+    const allLeagues = ['PREM', 'LALIGA', 'MLS', 'UCL', 'EUROPA', 'UECL'];
     
     const competitionStats = {};
     let totalGoals = 0, totalAssists = 0, totalCS = 0, totalMatches = 0;
@@ -4434,14 +4534,18 @@ async function viewPlayer(playerKeyOrName) {
         'PREM': 'Premier League',
         'LALIGA': 'La Liga',
         'MLS': 'MLS',
-        'UCL': 'Champions League'
+        'UCL': 'Champions League',
+        'EUROPA': 'Europa League',
+        'UECL': 'Conference League'
     };
     
     const leagueLogos = {
         'PREM': 'https://images.fotmob.com/image_resources/logo/leaguelogo/dark/47.png',
         'LALIGA': 'https://images.fotmob.com/image_resources/logo/leaguelogo/dark/87.png',
         'MLS': 'https://images.fotmob.com/image_resources/logo/leaguelogo/dark/130.png',
-        'UCL': 'https://images.fotmob.com/image_resources/logo/leaguelogo/dark/42.png'
+        'UCL': 'https://images.fotmob.com/image_resources/logo/leaguelogo/dark/42.png',
+        'EUROPA': 'https://images.fotmob.com/image_resources/logo/leaguelogo/dark/73.png',
+        'UECL': 'https://imgs.ysscores.com/championship/150/1861696546605.png'
     };
 
     // Collect ALL matches for this player across all leagues, then add ratings where they exist
@@ -4734,11 +4838,11 @@ async function searchPlayer(e) {
     const query = document.getElementById('globalSearch').value.trim();
     if (!query) return;
 
-    await Promise.all([loadStats('PREM'), loadStats('LALIGA'), loadStats('MLS'), loadStats('UCL')]);
+    await Promise.all(['PREM','LALIGA','MLS','UCL','EUROPA','UECL'].map(l => loadStats(l)));
     await ensureSearchIndex();
 
     const playerCandidates = [];
-    ['PREM', 'LALIGA', 'MLS', 'UCL'].forEach(lg => {
+    ['PREM', 'LALIGA', 'MLS', 'UCL', 'EUROPA', 'UECL'].forEach(lg => {
         const players = statsData[lg].players ? Object.values(statsData[lg].players) : [];
         players.forEach(p => {
             if (p && p.key && p.name) playerCandidates.push({ key: p.key, name: p.name, team: p.team || '' });
@@ -5095,7 +5199,7 @@ async function renderLeagueOverview(league) {
         return;
     }
     
-    const hasStats = ['PREM', 'LALIGA', 'MLS', 'UCL'].includes(league);
+    const hasStats = ['PREM', 'LALIGA', 'MLS', 'UCL', 'EUROPA', 'UECL'].includes(league);
 
     await Promise.all([
         hasStats ? loadStats(league) : Promise.resolve(),
@@ -5368,7 +5472,7 @@ async function renderLeagueTabContent(tab, league) {
 
     if (tab === 'overview') {
         // Show top stats preview + table preview side by side
-        const hasStats = ['PREM', 'LALIGA', 'MLS', 'UCL', 'WC2026'].includes(league);
+        const hasStats = ['PREM', 'LALIGA', 'MLS', 'UCL', 'EUROPA', 'UECL', 'WC2026'].includes(league);
         
         if (hasStats) {
             await Promise.all([loadStats(league), loadStandingsData(league)]);
