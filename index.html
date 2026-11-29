@@ -222,6 +222,12 @@
                 <div class="league-item-name">Bundesliga</div>
             </div>
 
+            <div class="leagues-title" style="margin-top:24px;">Domestic Competitions</div>
+            <div class="league-item" onclick="viewLeague('CARABAO')">
+                <img src="https://upload.wikimedia.org/wikipedia/en/0/0c/EFL_%28Carabao%29_Cup_Logo.svg" class="league-item-logo">
+                <div class="league-item-name">Carabao Cup</div>
+            </div>
+
             <div class="leagues-title" style="margin-top:24px;">European Competitions</div>
             <div class="league-item" onclick="viewLeague('UCL')">
                 <img src="https://images.fotmob.com/image_resources/logo/leaguelogo/dark/42.png" class="league-item-logo">
@@ -1207,6 +1213,12 @@ const SCHEDULE_URLS = {
         startRow: 2,
         block1: { dateCol: 14, homeCol: 16, homeScoreCol: 17, awayScoreCol: 18, awayCol: 19 }
     },
+    CARABAO: {
+        url: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSPa0EQR6xx8XBuwpHytVja15wA0OsnqOvcKDGN-3jo4iavF09MyQhdAfpb3qcEKdPpZmZWBcmOEVRv/pub?gid=1844136853&single=true&output=csv',
+        dualBlock: false,
+        startRow: 1,
+        block1: { dateCol: 7, homeCol: 8, homeScoreCol: 9, awayScoreCol: 10, awayCol: 11 }
+    },
     WC2026: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRGHDcX_hIIzPlyqTZhiySqRNTQho5XFkyRaHqHa0tiPDC3D7zO_b3Mud054IRLzPKaHV1cERaYj3w0/pub?gid=1967785362&single=true&output=csv',
 };
 
@@ -2128,6 +2140,7 @@ function countryFlag(nationality) {
 const LEAGUE_META = {
     PREM: { name: 'ENG - Premier League', logo: 'https://images.fotmob.com/image_resources/logo/teamlogo/eng.png' },
     LALIGA: { name: 'ESP - La Liga', logo: 'https://images.fotmob.com/image_resources/logo/teamlogo/esp.png' },
+    CARABAO: { name: 'ENG - Carabao Cup', logo: 'https://upload.wikimedia.org/wikipedia/en/0/0c/EFL_%28Carabao%29_Cup_Logo.svg' },
     BUND: { name: 'GER - Bundesliga', logo: 'https://images.fotmob.com/image_resources/logo/teamlogo/ger.png' },
     MLS: { name: 'USA - MLS', logo: 'https://images.fotmob.com/image_resources/logo/teamlogo/usa.png' },
     UCL: { name: 'Europe - Champions League', logo: 'https://images.fotmob.com/image_resources/logo/leaguelogo/dark/42.png' },
@@ -2362,7 +2375,7 @@ function _leagueForTeamFast(teamName){
 }
 
 async function init() {
-    const keys = ['PREM', 'LALIGA', 'MLS', 'WC2026', 'UCL', 'EUROPA', 'UECL'];
+    const keys = ['PREM', 'LALIGA', 'MLS', 'WC2026', 'CARABAO', 'UCL', 'EUROPA', 'UECL'];
     allMatches = [];
     const dateMap = {};
 
@@ -2682,7 +2695,7 @@ function renderMatches() {
     document.getElementById('dateText').textContent = `${days[dObj.getDay()]}, ${months[dObj.getMonth()]} ${dObj.getDate()}`;
 
     const filtered = allMatches.filter(m => m.date.getTime() === target);
-    const leagueOrder = ['PREM', 'LALIGA', 'MLS', 'WC2026', 'UCL', 'EUROPA', 'UECL'];
+    const leagueOrder = ['PREM', 'LALIGA', 'MLS', 'WC2026', 'CARABAO', 'UCL', 'EUROPA', 'UECL'];
 
     let html = '';
     leagueOrder.forEach(lg => {
@@ -3431,7 +3444,7 @@ function _guessLeagueForTeam(teamName) {
 }
 function _findTeamLeague(teamName) {
     const tk = canonicalTeamName(teamName);
-    const m = allMatches.find(x => x.homeKey === tk || x.awayKey === tk);
+    const m = allMatches.find(x => x.league !== 'CARABAO' && (x.homeKey === tk || x.awayKey === tk));
     if (m) return m.league;
     return _guessLeagueForTeam(teamName);
 }
@@ -4266,6 +4279,7 @@ function _matchRowClickable(m, highlightWinner = false) {
 }
 
 async function viewTeam(teamName, league) {
+    if (league === 'CARABAO') league = _findTeamLeague(teamName) || 'PREM';
     currentTeam = { name: teamName, league };
     const allTabs = ['hub-tab','standings-tab','stats-tab','totm-tab','league-overview-tab','player-tab','lineup-builder-tab'];
     allTabs.forEach(id => { const el = document.getElementById(id); if (el) el.classList.add('hidden'); });
@@ -5135,6 +5149,7 @@ async function renderLeagueOverview(league) {
         'PREM': 'https://images.fotmob.com/image_resources/logo/leaguelogo/dark/47.png',
         'LALIGA': 'https://images.fotmob.com/image_resources/logo/leaguelogo/dark/87.png',
         'BUND': BUND_LOGO,
+        'CARABAO': 'https://upload.wikimedia.org/wikipedia/en/0/0c/EFL_%28Carabao%29_Cup_Logo.svg',
         'MLS': 'https://images.fotmob.com/image_resources/logo/leaguelogo/dark/130.png',
         'UCL': 'https://images.fotmob.com/image_resources/logo/leaguelogo/dark/42.png',
         'EUROPA': 'https://images.fotmob.com/image_resources/logo/leaguelogo/dark/73.png',
@@ -5145,6 +5160,7 @@ async function renderLeagueOverview(league) {
         PREM: 'England', 
         LALIGA: 'Spain', 
         BUND: 'Germany',
+        CARABAO: 'England',
         MLS: 'USA', 
         UCL: 'Europe', 
         EUROPA: 'Europe',
@@ -5155,12 +5171,33 @@ async function renderLeagueOverview(league) {
         PREM: 'Premier League', 
         LALIGA: 'La Liga', 
         BUND: 'Bundesliga',
+        CARABAO: 'Carabao Cup',
         MLS: 'MLS', 
         UCL: 'Champions League', 
         EUROPA: 'Europa League',
         UECL: 'Conference League',
         WC2026: 'World Cup'
     };
+
+    if (league === 'CARABAO') {
+        content.innerHTML = `
+            <div style="background:#111;border:1px solid #1e1e1e;border-radius:12px;padding:20px 20px 0;">
+                <div style="display:flex;align-items:center;gap:14px;margin-bottom:20px;">
+                    <img src="https://upload.wikimedia.org/wikipedia/en/0/0c/EFL_%28Carabao%29_Cup_Logo.svg" style="width:44px;height:44px;object-fit:contain;">
+                    <div>
+                        <div style="font-size:18px;font-weight:900;">Carabao Cup</div>
+                        <div style="font-size:11px;color:#888;margin-top:3px;">England</div>
+                    </div>
+                </div>
+                <div style="display:flex;gap:0;border-bottom:1px solid #1e1e1e;margin:0 -20px;">
+                    <div class="lov-tab active-lov-tab" onclick="switchLeagueTab(event,'fixtures','CARABAO')" style="padding:10px 20px;font-size:12px;font-weight:700;cursor:pointer;border-bottom:2px solid #00ff85;color:#fff;">Fixtures</div>
+                    <div class="lov-tab" onclick="switchLeagueTab(event,'cup-stats','CARABAO')" style="padding:10px 20px;font-size:12px;font-weight:700;cursor:pointer;color:#888;border-bottom:2px solid transparent;">Stats</div>
+                </div>
+            </div>
+            <div id="leagueTabContent" style="margin-top:16px;"></div>`;
+        renderLeagueTabContent('fixtures', 'CARABAO');
+        return;
+    }
 
     if (league === 'BUND') {
         content.innerHTML = `
@@ -5245,6 +5282,11 @@ async function switchLeagueTab(e, tab, league) {
 async function renderLeagueTabContent(tab, league) {
     const content = document.getElementById('leagueTabContent');
     if (!content) return;
+
+    if (tab === 'cup-stats') {
+        content.innerHTML = '<div style="background:#111;border:1px solid #1e1e1e;border-radius:12px;">' + COMING_SOON_HTML + '</div>';
+        return;
+    }
 
     if (tab === 'wc-groups') {
         content.innerHTML = '<div style="color:#555;padding:32px;text-align:center">Loading groups...</div>';
