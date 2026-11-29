@@ -405,6 +405,11 @@
                     <span style="font-size:9px;font-weight:900;letter-spacing:.06em;color:#00ff85;border:1px solid #1e3d2c;border-radius:4px;padding:2px 6px;">GROUPS + KNOCKOUTS</span>
                 </div>
             </div>
+                <div class="lineup-builder-trigger" style="margin-top:12px;" onclick="openKrillion()">
+                    <div style="font-size:15px;font-weight:900;">🌊 ACSF Krillion</div>
+                    <div style="font-size:11px;color:#999;margin-top:4px;">Drop the ball as deep as you can. 5 questions, 25s each.</div>
+                    <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;"><span style="font-size:9px;font-weight:800;padding:2px 7px;border-radius:99px;background:rgba(0,255,133,.12);color:#00ff85;">WEEKLY</span><span style="font-size:9px;font-weight:800;padding:2px 7px;border-radius:99px;background:rgba(255,255,255,.08);color:#bbb;">TRIVIA</span></div>
+                </div>
         </div>
 
     </div><!-- /app-layout -->
@@ -6295,6 +6300,7 @@ function renderGames() {
     `).join('');
 }
 
+function openKrillion(){ try{ switchTab('games'); }catch(e){} if(typeof viewGame==='function') viewGame('krillion'); }
 function openContinentalCup() {
     try { switchTab('games'); } catch (e) {}
     viewGame('continental-cup');
@@ -7286,14 +7292,14 @@ async function viewArticle(articleId) {
                     'Inaki Williams|S', 'Gerard Moreno|S', 'Kyogo Furuhashi|S', 'Vedat Muriqi|S', 'Cucho Hernandez|S', 'Ante Budimir|S',
                     'Ben Brereton Diaz|S|Ben Brereton;Brereton',
                     // Rare
-                    'Josh Sargent|R', 'Alexey Miranchuk|R', 'Hugo Cuypers|R', 'Philip Zinckernagel|R', 'Umar Sadiq|R', 'Lee Jae Sung|R',
-                    'Kevin Denkey|R', 'Adam Idah|R', 'Maximilian Beier|R', 'Anthony Elanga|R', 'Igor Thiago|R', 'Hugo Duro|R', 'Ismael Saibari|R',
+                    'Josh Sargent|R', 'Alexey Miranchuk|R', 'Hugo Cuypers|R', 'Philip Zinckernagel|K', 'Umar Sadiq|R', 'Lee Jae Sung|R',
+                    'Kevin Denkey|R', 'Adam Idah|D', 'Maximilian Beier|R', 'Anthony Elanga|R', 'Igor Thiago|R', 'Hugo Duro|D', 'Ismael Saibari|R',
                     'Oihan Sancet|R', 'Ander Barrenetxea|R', 'Gorka Guruzeta|R', 'Robin Hack|R', 'Javier Puado|R', 'Armand Lauriente|R',
                     'Charalampos Kostoulas|R',
                     // Deep Cut
-                    'Dejan Joveljic|D', 'Brian White|D', 'Nicolas Fernandez|D', 'Ivan Romero|D', 'Baris Yilmaz|D',
+                    'Dejan Joveljic|D', 'Brian White|D', 'Nicolas Fernandez|D', 'Ivan Romero|R', 'Baris Yilmaz|D',
                     // One in a Krillion
-                    'Andre da Silva|K|Andre Silva', 'Dong Gyeong Lee|K|Lee Dong Gyeong;Dong-gyeong Lee'
+                    'Andre da Silva|K|Andre Silva', 'Dong Gyeong Lee|R|Lee Dong Gyeong;Dong-gyeong Lee'
                 ]
             },
             {
@@ -7340,9 +7346,9 @@ async function viewArticle(articleId) {
                     'Brentford|S', 'Wolves|S|Wolverhampton;Wolverhampton Wanderers', 'Leeds United|S|Leeds', 'Girona|S',
                     'Seattle|S|Seattle Sounders;Sounders', 'Columbus|S|Columbus Crew;Crew', 'NY City|S|New York City;NYCFC;New York City FC',
                     'Cincinnati|S|FC Cincinnati', 'Valencia|S', 'Mallorca|S',
-                    'Osasuna|R', 'Rayo Vallecano|R|Rayo', 'Elche|R', 'San Diego FC|R|San Diego', 'Colorado|R|Colorado Rapids;Rapids',
-                    'Minnesota|R|Minnesota United', 'San Jose|R|San Jose Earthquakes;Earthquakes',
-                    'Salt Lake|D|Real Salt Lake;RSL'
+                    'Osasuna|R', 'Rayo Vallecano|D|Rayo', 'Elche|R', 'San Diego FC|R|San Diego', 'Colorado|R|Colorado Rapids;Rapids',
+                    'Minnesota|R|Minnesota United', 'San Jose|D|San Jose Earthquakes;Earthquakes',
+                    'Salt Lake|K|Real Salt Lake;RSL'
                 ]
             }
         ]
@@ -7469,6 +7475,71 @@ async function viewArticle(articleId) {
     const P0 = 'background:#111;border:1px solid #1e1e1e;border-radius:10px;';
     const tierColor = { P: '#7dd3fc', T: '#5eead4', S: '#86efac', R: '#fde047', D: '#fb923c', K: '#f472b6' };
 
+    const SCENE_H = 250;
+    const yFor = (depth, H) => 28 + (depth / MAX_DEPTH) * ((H || SCENE_H) - 56);
+    function injectStyle() {
+        if (typeof document === 'undefined' || !document.head || !document.createElement) return;
+        if (document.getElementById('kStyle')) return;
+        const st = document.createElement('style'); st.id = 'kStyle';
+        st.textContent = `
+            @keyframes kBob { 0%,100% { transform: translate(-50%,0); } 50% { transform: translate(-50%,6px); } }
+            @keyframes kShake { 0%,100% { margin-left:0; } 20% { margin-left:-9px; } 40% { margin-left:9px; } 60% { margin-left:-6px; } 80% { margin-left:6px; } }
+            @keyframes kRise { 0% { transform: translateY(0); opacity:0; } 15% { opacity:.55; } 100% { transform: translateY(-230px); opacity:0; } }
+            @keyframes kWave { 0% { background-position-x: 0; } 100% { background-position-x: 40px; } }
+            .k-bob { animation: kBob 2.2s ease-in-out infinite; }
+            .k-shake { animation: kShake .45s ease; }
+            .k-bubble { position:absolute; bottom:-8px; border-radius:50%; border:1px solid rgba(255,255,255,.35); animation: kRise linear infinite; }
+            .k-wave { animation: kWave 3s linear infinite; }`;
+        document.head.appendChild(st);
+    }
+    function ballSVG(size) {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 32 32" style="display:block;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5));"><circle cx="16" cy="16" r="15" fill="#f4f4f4" stroke="#222" stroke-width="1.4"/><polygon points="16,9.5 22,13.8 19.7,20.8 12.3,20.8 10,13.8" fill="#222"/><g stroke="#222" stroke-width="1.3" stroke-linecap="round"><line x1="16" y1="9.5" x2="16" y2="2.5"/><line x1="22" y1="13.8" x2="29" y2="11"/><line x1="19.7" y1="20.8" x2="24" y2="27"/><line x1="12.3" y1="20.8" x2="8" y2="27"/><line x1="10" y1="13.8" x2="3" y2="11"/></g></svg>`;
+    }
+    // ocean with a depth scale. marks: [{depth, tier, label, x}] drops balls at their depth; none = ball hangs at the surface
+    function sceneHTML(opts) {
+        opts = opts || {};
+        const H = opts.height || SCENE_H;
+        const marks = opts.marks || [];
+        const ticks = TIER_ORDER.map(t => {
+            const y = yFor(TIERS[t].depth, H);
+            return `<div style="position:absolute;left:0;right:0;top:${y}px;border-top:1px dashed rgba(255,255,255,.13);"></div>
+                <div style="position:absolute;right:8px;top:${y - 14}px;font-size:9px;font-weight:800;letter-spacing:.04em;text-align:right;color:${tierColor[t]};opacity:.85;">${TIERS[t].name.toUpperCase()}<span style="color:rgba(255,255,255,.4);font-weight:600;"> ${TIERS[t].depth.toLocaleString()}m</span></div>`;
+        }).join('');
+        const bubbles = [8, 22, 61, 78, 90].map((l, i) => `<span class="k-bubble" style="left:${l}%;width:${4 + (i % 3) * 3}px;height:${4 + (i % 3) * 3}px;animation-duration:${6 + i * 1.7}s;animation-delay:${i * 1.3}s;"></span>`).join('');
+        let hang = '';
+        if (marks.length) {
+            hang = marks.map(m => {
+                const y = yFor(TIERS[m.tier].depth, H);
+                return `<div style="position:absolute;left:${m.x}%;top:0;height:${y}px;border-left:1px solid rgba(255,255,255,.45);"></div>
+                    <div style="position:absolute;left:${m.x}%;top:${y}px;transform:translate(-50%,0);">${ballSVG(24)}</div>
+                    <div style="position:absolute;left:${m.x}%;top:${y + 26}px;transform:translateX(-50%);font-size:10px;font-weight:800;color:${tierColor[m.tier]};white-space:nowrap;">${esc(m.label)}</div>`;
+            }).join('');
+        } else if (opts.sink != null) {
+            const y0 = 30;
+            hang = `<div id="kLine" style="position:absolute;left:50%;top:0;height:${y0}px;border-left:1px solid rgba(255,255,255,.55);transition:height 1.5s cubic-bezier(.25,.7,.25,1);"></div>
+                <div id="kBall" data-y="${yFor(opts.sink, H)}" style="position:absolute;left:50%;top:${y0}px;transform:translateX(-50%);transition:top 1.5s cubic-bezier(.25,.7,.25,1);">${ballSVG(34)}</div>
+                <div id="kTag" style="position:absolute;left:50%;top:${y0 + 38}px;transform:translateX(-50%);font-size:11px;font-weight:900;white-space:nowrap;color:${tierColor[opts.tier]};opacity:0;transition:top 1.5s cubic-bezier(.25,.7,.25,1),opacity .6s 1.2s;">${esc(opts.tag || '')}</div>`;
+        } else {
+            hang = `<div style="position:absolute;left:50%;top:0;height:30px;border-left:1px solid rgba(255,255,255,.55);"></div>
+                <div id="kBall" class="k-bob ${opts.shake ? 'k-shake' : ''}" style="position:absolute;left:50%;top:30px;">${ballSVG(34)}</div>`;
+        }
+        return `<div style="position:relative;height:${H}px;border-radius:10px;overflow:hidden;border:1px solid #16324a;margin-bottom:14px;background:linear-gradient(180deg,#8fd6f7 0,#2a8cc4 9%,#0f4a7c 30%,#082a4a 58%,#031326 82%,#010710 100%);">
+            <div class="k-wave" style="position:absolute;left:0;right:0;top:0;height:10px;background:repeating-linear-gradient(90deg,rgba(255,255,255,.55) 0 20px,rgba(255,255,255,.15) 20px 40px);opacity:.6;"></div>
+            ${bubbles}${ticks}${hang}
+        </div>`;
+    }
+    function dropBall() {
+        if (typeof document === 'undefined') return;
+        const b = document.getElementById('kBall'); if (!b || !b.dataset || !b.dataset.y) return;
+        const y = parseFloat(b.dataset.y);
+        const line = document.getElementById('kLine'), tag = document.getElementById('kTag');
+        setTimeout(() => {
+            b.style.top = y + 'px';
+            if (line) line.style.height = y + 'px';
+            if (tag) { tag.style.top = (y + 38) + 'px'; tag.style.opacity = '1'; }
+        }, 80);
+    }
+
     function btn(label, onclick, primary) {
         return `<button onclick="${onclick}" style="padding:11px 24px;border-radius:999px;font-size:11px;font-weight:900;letter-spacing:.05em;text-transform:uppercase;background:${primary ? '#00ff85' : '#1f1f1f'};color:${primary ? '#000' : '#ddd'};border:1px solid ${primary ? '#00ff85' : '#2a2a2a'};cursor:pointer;">${label}</button>`;
     }
@@ -7505,10 +7576,11 @@ async function viewArticle(articleId) {
     // ---------- views ----------
     function render() {
         const c = el(); if (!c || !K) return;
+        injectStyle();
         if (K.phase === 'intro') c.innerHTML = introHTML();
         else if (K.phase === 'loading') c.innerHTML = `<div style="text-align:center;color:#666;padding:64px 0;font-size:13px;">Loading...</div>`;
         else if (K.phase === 'q') { c.innerHTML = questionHTML(); const i = document.getElementById('kInput'); if (i) i.focus(); }
-        else if (K.phase === 'result') c.innerHTML = resultHTML();
+        else if (K.phase === 'result') { c.innerHTML = resultHTML(); dropBall(); }
         else if (K.phase === 'final') c.innerHTML = finalHTML();
         if (window.scrollTo) window.scrollTo(0, 0);
     }
@@ -7528,9 +7600,10 @@ async function viewArticle(articleId) {
                 <div style="font-size:26px;font-weight:900;margin:2px 0 6px;">ACSF Krillion</div>
                 <div style="font-size:13px;color:#999;line-height:1.5;">Five questions, one answer each. The more obscure your answer, the deeper it sits and the more points it's worth. This edition only covers the <b style="color:#ddd;">${esc(KRILLION.seasons)}</b> seasons.</div>
             </div>
+            ${sceneHTML({})}
             <div style="${P0}padding:4px 14px;margin-bottom:12px;">${tierLegend()}</div>
             <div style="${P0}padding:12px 14px;font-size:12px;color:#aaa;line-height:1.6;margin-bottom:16px;">
-                You get ${TIME_LIMIT} seconds per question. Spelling doesn't have to be perfect, answers are autocorrected. A wrong answer or no answer scores zero. Maximum score is ${TIERS.K.pts * KRILLION.questions.length}.
+                You get ${TIME_LIMIT} seconds per question and can keep guessing until the clock runs out. Spelling doesn't have to be perfect, answers are autocorrected. Running out of time without a correct answer scores zero. Maximum score is ${TIERS.K.pts * KRILLION.questions.length}.
             </div>
             <div style="text-align:center;">${btn('Start', 'kStart()', true)}</div>`);
     }
@@ -7547,12 +7620,14 @@ async function viewArticle(articleId) {
         return wrap(`
             <div style="${LBL}margin-bottom:8px;">Question ${K.idx + 1} of ${K.qs.length}</div>
             ${timerBar()}
-            <div style="${P0}padding:18px 16px;margin-bottom:14px;font-size:18px;font-weight:800;line-height:1.3;">${esc(q.text)}</div>
+            <div id="kScene">${sceneHTML({ height: 200 })}</div>
+            <div style="${P0}padding:16px;margin-bottom:14px;font-size:17px;font-weight:800;line-height:1.3;">${esc(q.text)}</div>
             <div style="position:relative;">
                 <input id="kInput" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${q.type === 'player' ? 'Type a player' : q.type === 'club' ? 'Type a club' : 'Type a manager'}" oninput="kInput(this.value)" onkeydown="if(event.key==='Enter'){kSubmit();}" style="width:100%;background:#111;border:1px solid #2a2a2a;border-radius:8px;padding:13px 14px;font-size:15px;color:#fff;outline:none;">
                 <div id="kSug" style="${noSuggest ? 'display:none;' : ''}"></div>
             </div>
-            <div id="kInterp" style="font-size:11px;color:#777;min-height:16px;margin:8px 2px 14px;"></div>
+            <div id="kInterp" style="font-size:11px;color:#777;min-height:16px;margin:8px 2px 0;"></div>
+            <div id="kMsg" style="font-size:12px;font-weight:700;color:#f87171;min-height:18px;margin:2px 2px 12px;"></div>
             <div style="text-align:center;">${btn('Lock in answer', 'kSubmit()', true)}</div>`);
     }
 
@@ -7566,7 +7641,7 @@ async function viewArticle(articleId) {
     }
 
     function startQuestion() {
-        K.phase = 'q'; K.left = TIME_LIMIT; K.typed = '';
+        K.phase = 'q'; K.left = TIME_LIMIT; K.typed = ''; K.wrong = [];
         render();
         clearInterval(K.timer);
         const t0 = Date.now();
@@ -7593,13 +7668,17 @@ async function viewArticle(articleId) {
             </div>`;
         } else {
             body = `<div style="text-align:center;padding:6px 0 4px;">
-                <div style="${LBL}">${r.timeout && !r.typed ? 'Out of time' : 'Not on the list'}</div>
-                <div style="font-size:24px;font-weight:900;margin:6px 0;color:#bbb;">${r.matched ? esc(r.matched) : (r.typed ? esc(r.typed) : 'No answer')}</div>
+                <div style="${LBL}">Out of time</div>
+                <div style="font-size:${r.wrong && r.wrong.length ? 15 : 22}px;font-weight:800;margin:6px 0;color:#bbb;">${r.wrong && r.wrong.length ? 'Your guesses: ' + r.wrong.map(esc).join(', ') : 'No answer'}</div>
                 <div style="font-size:34px;font-weight:900;color:#ef4444;margin-top:6px;">+0</div>
             </div>`;
         }
+        const scene = r.correct
+            ? sceneHTML({ height: 300, sink: TIERS[r.tier].depth, tier: r.tier, tag: `${TIERS[r.tier].name} · ${TIERS[r.tier].depth.toLocaleString()}m` })
+            : sceneHTML({ height: 300 });
         return wrap(`
             <div style="${LBL}margin-bottom:10px;">Question ${K.idx + 1} of ${K.qs.length}</div>
+            ${scene}
             <div style="${P0}padding:14px 16px;margin-bottom:12px;font-size:13px;color:#999;">${esc(q.text)}</div>
             <div style="${P0}padding:18px 16px;margin-bottom:12px;">${body}</div>
             <div style="text-align:center;font-size:12px;color:#777;margin-bottom:16px;">Score so far: <b style="color:#fff;">${currentScore()}</b></div>
@@ -7614,7 +7693,7 @@ async function viewArticle(articleId) {
             const T = r.correct ? TIERS[r.tier] : null;
             const w = T ? (T.depth / MAX_DEPTH) * 100 : 0;
             return `<div style="padding:10px 0;border-bottom:1px solid #1a1a1a;">
-                <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px;"><span style="color:#888;">Q${i + 1}</span><span style="font-weight:700;flex:1;margin:0 10px;">${r.correct ? esc(r.matched) : (r.matched ? esc(r.matched) : r.typed ? esc(r.typed) : 'No answer')}</span><b style="color:${r.correct ? '#00ff85' : '#ef4444'};">+${r.pts}</b></div>
+                <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px;"><span style="color:#888;">Q${i + 1}</span><span style="font-weight:700;flex:1;margin:0 10px;">${r.correct ? esc(r.matched) : 'No correct answer'}</span><b style="color:${r.correct ? '#00ff85' : '#ef4444'};">+${r.pts}</b></div>
                 <div style="height:6px;background:#1a1a1a;border-radius:3px;position:relative;"><div style="height:6px;border-radius:3px;width:${w}%;background:${r.correct ? tierColor[r.tier] : '#333'};"></div></div>
                 <div style="font-size:10px;color:#666;margin-top:4px;">${T ? `${T.name} · ${T.depth.toLocaleString()}m` : 'No score'}</div>
             </div>`;
@@ -7633,6 +7712,7 @@ async function viewArticle(articleId) {
                 <div style="font-size:12px;color:#777;">out of ${TIERS.K.pts * K.qs.length}</div>
                 <div style="font-size:22px;font-weight:900;color:#00ff85;margin-top:10px;">${rankFor(score)}</div>
             </div>
+            ${sceneHTML({ height: 330, marks: K.results.map((r, i) => r.correct ? { tier: r.tier, label: `Q${i + 1}`, x: 12 + i * 19 } : null).filter(Boolean) })}
             <div style="${P0}padding:4px 14px;margin-bottom:12px;">${rows}</div>
             <div style="${P0}padding:4px 14px;margin-bottom:16px;">${answers}</div>
             <div style="display:flex;gap:10px;justify-content:center;">${btn('Copy result', 'kCopy()', false)}${btn('Play again', 'kRestart()', true)}</div>
@@ -7675,21 +7755,33 @@ async function viewArticle(articleId) {
         const interp = document.getElementById('kInterp'); if (interp) interp.textContent = '';
         i.focus();
     };
+    function finish(r) {
+        clearInterval(K.timer);
+        K.results.push(r);
+        K.phase = 'result';
+        render();
+    }
+    function msg(t) { const m = document.getElementById('kMsg'); if (m) m.textContent = t; }
+    // Enter / "Lock in": a miss keeps the clock running so the player can keep guessing
     root.kSubmit = function (timeout) {
         if (!K || K.phase !== 'q') return;
-        clearInterval(K.timer);
         const inp = document.getElementById('kInput');
         const typed = (inp ? inp.value : K.typed || '').trim();
         const uni = K.uni[K.idx];
         const res = typed ? resolve(typed, uni, true) : null;
-        let r = { typed, matched: res ? res.item.name : '', correct: false, pts: 0, tier: null, timeout: !!timeout };
         if (res && res.item.ref) {
             const T = TIERS[res.item.ref.tier];
-            r = { typed, matched: res.item.ref.name, correct: true, pts: T.pts, tier: res.item.ref.tier, timeout: !!timeout };
+            finish({ typed, matched: res.item.ref.name, correct: true, pts: T.pts, tier: res.item.ref.tier, timeout: !!timeout, wrong: K.wrong });
+            return;
         }
-        K.results.push(r);
-        K.phase = 'result';
-        render();
+        if (timeout) { finish({ typed, matched: '', correct: false, pts: 0, tier: null, timeout: true, wrong: K.wrong }); return; }
+        if (!typed) { msg('Type an answer first.'); return; }
+        const shown = res ? res.item.name : typed;
+        if (!K.wrong.includes(shown)) K.wrong.push(shown);
+        msg(`"${shown}" isn't an answer. Keep guessing!`);
+        const sc = document.getElementById('kScene');
+        if (sc) sc.innerHTML = sceneHTML({ height: 200, shake: true });
+        if (inp) { inp.focus(); inp.select && inp.select(); }
     };
     root.kNext = function () {
         if (K.idx >= K.qs.length - 1) { K.phase = 'final'; render(); return; }
