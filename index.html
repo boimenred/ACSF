@@ -7329,8 +7329,8 @@ async function viewArticle(articleId) {
                 text: 'Name an ACSF manager who has won a title from the 23/24, 24/25, or 25/26 seasons',
                 answers: [
                     'Coco|P', 'Lego|P', 'Doom|T', 'Boimenred|S', 'GreenDray|S|Green Dray',
-                    'Deanoss|R', 'Jon|R', 'Streamers Team/AI|D|Streamers Team;Streamer Team;Streamers;AI;Streamer', 'M|D',
-                    'Vicsage|K'
+                    'Deanoss|R', 'Jon|R', 'Streamers Team/AI|K|Streamers Team;Streamer Team;Streamers;AI;Streamer', 'M|D',
+                    'Vicsage|D'
                 ]
             },
             {
@@ -7735,18 +7735,7 @@ async function viewArticle(articleId) {
     };
     root.kInput = function (v) {
         K.typed = v;
-        const uni = K.uni[K.idx];
-        const q = K.qs[K.idx];
-        const sug = document.getElementById('kSug');
-        if (sug && q.type !== 'manager') {
-            const list = suggest(v, uni);
-            sug.innerHTML = list.length ? `<div style="position:absolute;left:0;right:0;top:100%;margin-top:4px;background:#161616;border:1px solid #2a2a2a;border-radius:8px;overflow:hidden;z-index:5;">${list.map(it => `<div onclick="kPick(this.dataset.n)" data-n="${esc(it.name)}" style="padding:10px 14px;font-size:13px;cursor:pointer;border-bottom:1px solid #1f1f1f;">${esc(it.name)}</div>`).join('')}</div>` : '';
-        }
-        const interp = document.getElementById('kInterp');
-        if (interp) {
-            const r = norm(v).length >= 3 ? resolve(v, uni) : null;
-            interp.textContent = r && r.how !== 'exact' ? `Autocorrect: ${r.item.name}` : '';
-        }
+        // no live suggestions or hints: answers are only autocorrected on submit
     };
     root.kPick = function (name) {
         const i = document.getElementById('kInput'); if (!i) return;
