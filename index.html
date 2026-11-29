@@ -960,13 +960,13 @@ const SCHEDULE_URLS = {
     },
     MLS: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRGHDcX_hIIzPlyqTZhiySqRNTQho5XFkyRaHqHa0tiPDC3D7zO_b3Mud054IRLzPKaHV1cERaYj3w0/pub?gid=1689966801&single=true&output=csv',
     UCL: {
-        url: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSPa0EQR6xx8XBuwpHytVja15wA0OsnqOvcKDGN-3jo4iavF09MyQhdAfpb3qcEKdPpZmZWBcmOEVRv/pub?gid=2140288185&single=true&output=csv',
+        url: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSPa0EQR6xx8XBuwpHytVja15wA0OsnqOvcKDGN-3jo4iavF09MyQhdAfpb3qcEKdPpZmZWBcmOEVRv/pub?gid=346665094&single=true&output=csv',
         dualBlock: false,
         startRow: 2,
         block1: { dateCol: 0, homeCol: 2, homeScoreCol: 3, awayScoreCol: 4, awayCol: 5 }
     },
     EUROPA: {
-        url: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSPa0EQR6xx8XBuwpHytVja15wA0OsnqOvcKDGN-3jo4iavF09MyQhdAfpb3qcEKdPpZmZWBcmOEVRv/pub?gid=2140288185&single=true&output=csv',
+        url: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSPa0EQR6xx8XBuwpHytVja15wA0OsnqOvcKDGN-3jo4iavF09MyQhdAfpb3qcEKdPpZmZWBcmOEVRv/pub?gid=346665094&single=true&output=csv',
         dualBlock: false,
         startRow: 2,
         block1: { dateCol: 7, homeCol: 9, homeScoreCol: 10, awayScoreCol: 11, awayCol: 12 }
@@ -2215,20 +2215,32 @@ async function init() {
                     download: true, header: false,
                     complete: (results) => {
                         const rows = (results.data || []).slice(scheduleConfig.startRow || 2);
+                        // Date is only written on the first match of each date group,
+                        // so remember the last date seen per block and reuse it.
+                        const lastDate = new WeakMap();
+                        const parseDateCell = (raw) => {
+                            if (!raw) return null;
+                            const pd = parseSheetDate(raw);
+                            if (pd && pd !== 'MATCHDAY_MARKER') return pd;
+                            if (pd === 'MATCHDAY_MARKER') return null;
+                            const nd = new Date(raw);
+                            return isNaN(nd.getTime()) ? null : new Date(nd.getFullYear(), nd.getMonth(), nd.getDate());
+                        };
                         const processBlock = (row, b) => {
+                            const rawDate = (row[b.dateCol] || '').toString().trim();
+                            const newDate = parseDateCell(rawDate);
+                            if (newDate) lastDate.set(b, newDate);
+
                             const home = (row[b.homeCol] || '').toString().trim();
                             const away = (row[b.awayCol] || '').toString().trim();
                             if (!home || !away) return;
-                            const rawDate = (row[b.dateCol] || '').toString().trim();
-                            if (!rawDate) return;
+
+                            const date = newDate || lastDate.get(b);
+                            if (!date) return;
+
                             const hs = (row[b.homeScoreCol] || '').toString().trim();
                             const as_ = (row[b.awayScoreCol] || '').toString().trim();
                             const score = (hs !== '' && as_ !== '') ? `${hs} - ${as_}` : 'v';
-                            let date = null;
-                            const pd = parseSheetDate(rawDate);
-                            if (pd && pd !== 'MATCHDAY_MARKER') date = pd;
-                            else { const nd = new Date(rawDate); if (!isNaN(nd.getTime())) date = new Date(nd.getFullYear(), nd.getMonth(), nd.getDate()); }
-                            if (!date) return;
                             allMatches.push({ league: k, date, home, away, homeKey: canonicalTeamName(home), awayKey: canonicalTeamName(away), score, comp: '' });
                             dateMap[date.getTime()] = true;
                         };
