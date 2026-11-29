@@ -6265,6 +6265,14 @@ function renderGames() {
             icon: '🏆',
         },
         {
+            id: 'krillion',
+            title: 'ACSF Krillion',
+            tagline: 'Five questions. The more obscure the answer, the more points.',
+            badge: 'PLAY NOW',
+            badgeColor: '#00ff85',
+            icon: '🌊',
+        },
+        {
             id: 'build-your-xi',
             title: 'Build Your Own XI',
             tagline: 'Create your dream lineup',
@@ -6282,7 +6290,7 @@ function renderGames() {
             </div>
             <h3 class="text-lg font-black mb-1">${g.title}</h3>
             <div class="text-[12px] text-zinc-500 mb-3">${g.tagline}</div>
-            <div class="text-[10px] text-[#00ff85] font-black mt-3">${g.id === 'build-your-xi' ? 'OPEN BUILDER →' : 'START THE DRAFT →'}</div>
+            <div class="text-[10px] text-[#00ff85] font-black mt-3">${g.id === 'build-your-xi' ? 'OPEN BUILDER →' : g.id === 'krillion' ? 'PLAY →' : 'START THE DRAFT →'}</div>
         </div>
     `).join('');
 }
@@ -6306,6 +6314,9 @@ function viewGame(gameId) {
 
     if (gameId === 'continental-cup') {
         if (typeof ccOpen === 'function') ccOpen();
+    }
+    if (gameId === 'krillion') {
+        if (typeof kOpen === 'function') kOpen();
     }
 }
 
@@ -7237,6 +7248,464 @@ async function viewArticle(articleId) {
 
     // exposed for testing
     root.__ccTest = { startLive, groupOf, computeOverall, buildPool, bestXI, makeSide, simMatch, simPens, SL, SLOT_IDS, lambdaFor };
+})();
+
+</script>
+<script>
+/* ===================== ACSF KRILLION ===================== */
+(function () {
+    const root = (typeof window !== 'undefined') ? window : globalThis;
+
+    // ------------------------------------------------------------------
+    //  WEEKLY CONTENT  -  edit this block each week.
+    //  Answer format:  'Name|T'  or  'Name|T|alias one;alias two'
+    //  T = P (Plankton) · T (Too Clever) · S (Schooler) · R (Rare) · D (Deep Cut) · K (One in a Krillion)
+    //  Duplicates inside a question are skipped automatically (first one wins).
+    // ------------------------------------------------------------------
+    const KRILLION = {
+        week: 'Week 1',
+        seasons: '2025/26 and 2026/27',
+        questions: [
+            {
+                type: 'player',
+                text: 'Name a player who has scored 10 or more goals in their domestic league season',
+                answers: [
+                    // Plankton
+                    'Lionel Messi|P', 'Kylian Mbappe|P', 'Erling Haaland|P', 'Mohamed Salah|P', 'Lamine Yamal|P', 'Vinicius Junior|P|Vinicius Jr;Vini Jr',
+                    'Son Heung Min|P|Son;Heung-min Son', 'Bukayo Saka|P', 'Alexander Isak|P', 'Antoine Griezmann|P', 'Phil Foden|P', 'Raphinha|P',
+                    'Florian Wirtz|P', 'Viktor Gyokeres|P', 'Victor Osimhen|P', 'Julian Alvarez|P',
+                    // Too Clever
+                    'Ollie Watkins|T', 'Ademola Lookman|T', 'Marcus Rashford|T', 'Nico Williams|T', 'Rodrygo|T', 'Bryan Mbeumo|T', 'Anthony Gordon|T',
+                    'Luis Diaz|T', 'Cody Gakpo|T', 'Darwin Nunez|T', 'Leandro Trossard|T', 'Moise Kean|T', 'Federico Chiesa|T', 'Dusan Vlahovic|T',
+                    'Omar Marmoush|T', 'Benjamin Sesko|T', 'Jarrod Bowen|T', 'Dominic Solanke|T', 'Antoine Semenyo|T', 'Donyell Malen|T',
+                    'Jonathan David|T', 'Lois Openda|T',
+                    // Schooler
+                    'Joao Pedro|S', 'Rasmus Hojlund|S', 'Kaoru Mitoma|S', 'Morgan Gibbs-White|S', 'Richarlison|S', 'Ferran Torres|S', 'Evanilson|S',
+                    'Jonathan Burkardt|S', 'Vangelis Pavlidis|S', 'Denis Bouanga|S', 'Thiago Almada|S', 'Troy Parrott|S', 'Georges Mikautadze|S',
+                    'Alexander Sorloth|S', 'Chris Wood|S', 'Daizen Maeda|S', 'Jean-Philippe Mateta|S', 'Iliman Ndiaye|S', 'Dodi Lukebakio|S',
+                    'Inaki Williams|S', 'Gerard Moreno|S', 'Kyogo Furuhashi|S', 'Vedat Muriqi|S', 'Cucho Hernandez|S', 'Ante Budimir|S',
+                    'Ben Brereton Diaz|S|Ben Brereton;Brereton',
+                    // Rare
+                    'Josh Sargent|R', 'Alexey Miranchuk|R', 'Hugo Cuypers|R', 'Philip Zinckernagel|R', 'Umar Sadiq|R', 'Lee Jae Sung|R',
+                    'Kevin Denkey|R', 'Adam Idah|R', 'Maximilian Beier|R', 'Anthony Elanga|R', 'Igor Thiago|R', 'Hugo Duro|R', 'Ismael Saibari|R',
+                    'Oihan Sancet|R', 'Ander Barrenetxea|R', 'Gorka Guruzeta|R', 'Robin Hack|R', 'Javier Puado|R', 'Armand Lauriente|R',
+                    'Charalampos Kostoulas|R',
+                    // Deep Cut
+                    'Dejan Joveljic|D', 'Brian White|D', 'Nicolas Fernandez|D', 'Ivan Romero|D', 'Baris Yilmaz|D',
+                    // One in a Krillion
+                    'Andre da Silva|K|Andre Silva', 'Dong Gyeong Lee|K|Lee Dong Gyeong;Dong-gyeong Lee'
+                ]
+            },
+            {
+                type: 'club',
+                text: 'Name an ACSF club that has been relegated',
+                answers: [
+                    'Wolves|P|Wolverhampton;Wolverhampton Wanderers', 'Burnley|T', 'Sunderland|S',
+                    'Alaves|R|Deportivo Alaves', 'Oviedo|R|Real Oviedo', 'Salt Lake|R|Real Salt Lake;RSL',
+                    'Rayo Vallecano|D|Rayo', 'DC United|D|D.C. United;DC', 'LAFC|K|Los Angeles FC'
+                ]
+            },
+            {
+                type: 'club',
+                text: 'Name an ACSF club that has participated in the UCL, UEL, or UECL',
+                answers: [
+                    'Liverpool|P', 'Real Madrid|P', 'Barcelona|P|Barca', 'Man City|P|Manchester City', 'Chelsea|P', 'Arsenal|P',
+                    'Man United|T|Manchester United;Man Utd', 'Tottenham|T|Spurs;Tottenham Hotspur', 'Atletico Madrid|T|Atletico;Atleti',
+                    'Newcastle United|T|Newcastle', 'Aston Villa|T|Villa',
+                    'Sevilla|S', 'Real Betis|S|Betis', 'Athletic Bilbao|S|Athletic Club;Bilbao', 'Villarreal|S',
+                    'Real Sociedad|S|Sociedad', 'Leeds United|S|Leeds', 'Brighton|S|Brighton and Hove Albion;Brighton & Hove Albion',
+                    'Bournemouth|R|AFC Bournemouth', 'Girona|R',
+                    'Rayo Vallecano|K|Rayo'
+                ]
+            },
+            {
+                type: 'manager',
+                text: 'Name an ACSF manager who has won a title from the 23/24, 24/25, or 25/26 seasons',
+                answers: [
+                    'Coco|P', 'Lego|P', 'Doom|T', 'Boimenred|S', 'GreenDray|S|Green Dray',
+                    'Deanoss|R', 'Jon|R', 'Streamers Team/AI|D|Streamers Team;Streamer Team;Streamers;AI;Streamer', 'M|D',
+                    'Vicsage|K'
+                ]
+            },
+            {
+                type: 'club',
+                text: 'Name a club with at least 15 league wins from the 23/24, 24/25, or 25/26 seasons',
+                answers: [
+                    'Man City|P|Manchester City', 'Liverpool|P', 'Arsenal|P', 'Chelsea|P', 'Real Madrid|P', 'Barcelona|P|Barca',
+                    'Man United|P|Manchester United;Man Utd', 'Tottenham|P|Spurs;Tottenham Hotspur', 'Newcastle United|P|Newcastle',
+                    'Atletico Madrid|P|Atletico;Atleti',
+                    'Aston Villa|T|Villa', 'Brighton|T|Brighton and Hove Albion;Brighton & Hove Albion', 'Villarreal|T', 'Athletic Bilbao|T|Athletic Club;Bilbao',
+                    'Real Sociedad|T|Sociedad', 'Real Betis|T|Betis', 'Sevilla|T', 'Inter Miami|T|Miami', 'Atlanta|T|Atlanta United',
+                    'Bournemouth|S|AFC Bournemouth', "Nott'm Forest|S|Nottingham Forest;Forest;Notts Forest", 'West Ham|S|West Ham United',
+                    'Brentford|S', 'Wolves|S|Wolverhampton;Wolverhampton Wanderers', 'Leeds United|S|Leeds', 'Girona|S',
+                    'Seattle|S|Seattle Sounders;Sounders', 'Columbus|S|Columbus Crew;Crew', 'NY City|S|New York City;NYCFC;New York City FC',
+                    'Cincinnati|S|FC Cincinnati', 'Valencia|S', 'Mallorca|S',
+                    'Osasuna|R', 'Rayo Vallecano|R|Rayo', 'Elche|R', 'San Diego FC|R|San Diego', 'Colorado|R|Colorado Rapids;Rapids',
+                    'Minnesota|R|Minnesota United', 'San Jose|R|San Jose Earthquakes;Earthquakes',
+                    'Salt Lake|D|Real Salt Lake;RSL'
+                ]
+            }
+        ]
+    };
+
+    const TIERS = {
+        P: { name: 'Plankton',         pts: 10,  depth: 100 },
+        T: { name: 'Too Clever',       pts: 15,  depth: 150 },
+        S: { name: 'Schooler',         pts: 30,  depth: 300 },
+        R: { name: 'Rare',             pts: 60,  depth: 600 },
+        D: { name: 'Deep Cut',         pts: 85,  depth: 850 },
+        K: { name: 'One in a Krillion', pts: 100, depth: 1000 }
+    };
+    const TIER_ORDER = ['P', 'T', 'S', 'R', 'D', 'K'];
+    const RANKS = [
+        { max: 150, name: 'Sunday League Player' },
+        { max: 250, name: 'Academy Star' },
+        { max: 350, name: 'Supersub' },
+        { max: 449, name: 'Top Tier Starter' },
+        { max: Infinity, name: 'World-Wide Legend' }
+    ];
+    const TIME_LIMIT = 25;
+    const MAX_DEPTH = 1000;
+
+    // ---------- text matching ----------
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    function norm(s) {
+        return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
+    }
+    function lev(a, b) {
+        if (a === b) return 0;
+        const m = a.length, n = b.length;
+        if (!m) return n; if (!n) return m;
+        let prev = new Array(n + 1), cur = new Array(n + 1);
+        for (let j = 0; j <= n; j++) prev[j] = j;
+        for (let i = 1; i <= m; i++) {
+            cur[0] = i;
+            for (let j = 1; j <= n; j++) {
+                const c = a.charCodeAt(i - 1) === b.charCodeAt(j - 1) ? 0 : 1;
+                cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + c);
+            }
+            [prev, cur] = [cur, prev];
+        }
+        return prev[n];
+    }
+    const sim = (a, b) => 1 - lev(a, b) / Math.max(a.length, b.length, 1);
+
+    function parseQuestion(q) {
+        const seen = new Set();
+        const answers = [];
+        q.answers.forEach(line => {
+            const [name, tier, al] = line.split('|');
+            const key = norm(name);
+            if (!key || seen.has(key)) return;            // each player / club only once
+            seen.add(key);
+            answers.push({ name, tier: tier || 'P', aliases: (al || '').split(';').map(x => x.trim()).filter(Boolean), answer: true });
+        });
+        return { type: q.type, text: q.text, answers };
+    }
+
+    // universe = answers + decoys, so autocomplete never gives away which names are correct
+    function buildUniverse(parsed, extraNames) {
+        const items = parsed.answers.map(a => ({ name: a.name, ref: a, names: [a.name, ...a.aliases] }));
+        const have = new Set(items.map(i => norm(i.name)));
+        (extraNames || []).forEach(n => {
+            const k = norm(n);
+            if (!k || have.has(k)) return;
+            have.add(k);
+            items.push({ name: n, ref: null, names: [n] });
+        });
+        items.forEach(it => {
+            it.norms = it.names.map(norm).filter(Boolean);
+            const toks = new Set();
+            it.norms.forEach(nm => nm.split(' ').forEach(t => { if (t.length >= 4) toks.add(t); }));
+            it.tokens = Array.from(toks);
+        });
+        const tokCount = {};
+        items.forEach(it => it.tokens.forEach(t => { tokCount[t] = (tokCount[t] || 0) + 1; }));
+        items.forEach(it => { it.uniqueTokens = it.tokens.filter(t => tokCount[t] === 1); });
+        return items;
+    }
+
+    // autocorrect: returns { item, how } or null
+    function resolve(input, universe, loose) {
+        const x = norm(input);
+        if (!x) return null;
+        for (const it of universe) if (it.norms.includes(x)) return { item: it, how: 'exact' };
+        if (x.length >= 4) for (const it of universe) if (it.uniqueTokens.includes(x)) return { item: it, how: 'token' };
+        let best = null, bestScore = 0;
+        for (const it of universe) {
+            let s = 0;
+            it.norms.forEach(nm => { s = Math.max(s, sim(x, nm)); });
+            it.tokens.forEach(t => { s = Math.max(s, sim(x, t) * 0.97); });
+            if (x.length >= 5) it.norms.forEach(nm => { if (nm.startsWith(x)) s = Math.max(s, 0.9); });
+            if (s > bestScore) { bestScore = s; best = it; }
+        }
+        const need = x.length <= 4 ? 0.85 : x.length <= 7 ? 0.74 : 0.7;
+        if (best && bestScore >= (loose ? need - 0.08 : need)) return { item: best, how: 'fuzzy' };
+        return null;
+    }
+
+    function suggest(input, universe) {
+        const x = norm(input);
+        if (x.length < 2) return [];
+        const scored = [];
+        universe.forEach(it => {
+            let s = 0;
+            it.norms.forEach(nm => {
+                if (nm.startsWith(x)) s = Math.max(s, 3);
+                else if (nm.split(' ').some(t => t.startsWith(x))) s = Math.max(s, 2.5);
+                else if (nm.includes(x)) s = Math.max(s, 2);
+                else if (x.length >= 3) { const v = sim(x, nm.slice(0, x.length + 1)); if (v >= 0.7) s = Math.max(s, 1 + v * 0.5); }
+            });
+            if (s > 0) scored.push({ it, s });
+        });
+        scored.sort((a, b) => b.s - a.s || a.it.name.localeCompare(b.it.name));
+        return scored.slice(0, 6).map(x => x.it);
+    }
+
+    // ---------- state ----------
+    let K = null;
+    const el = () => document.getElementById('gameDetailContent');
+    const LBL = 'font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#777;';
+    const P0 = 'background:#111;border:1px solid #1e1e1e;border-radius:10px;';
+    const tierColor = { P: '#7dd3fc', T: '#5eead4', S: '#86efac', R: '#fde047', D: '#fb923c', K: '#f472b6' };
+
+    function btn(label, onclick, primary) {
+        return `<button onclick="${onclick}" style="padding:11px 24px;border-radius:999px;font-size:11px;font-weight:900;letter-spacing:.05em;text-transform:uppercase;background:${primary ? '#00ff85' : '#1f1f1f'};color:${primary ? '#000' : '#ddd'};border:1px solid ${primary ? '#00ff85' : '#2a2a2a'};cursor:pointer;">${label}</button>`;
+    }
+    const wrap = (inner) => `<div style="max-width:560px;margin:0 auto;">${inner}</div>`;
+
+    function newState() {
+        return { phase: 'intro', qs: KRILLION.questions.map(parseQuestion), uni: [], idx: 0, results: [], left: TIME_LIMIT, timer: null, extra: { player: [], club: [] } };
+    }
+
+    async function loadExtras() {
+        const out = { player: [], club: [] };
+        try {
+            await Promise.all(['PREM', 'LALIGA', 'MLS'].map(l => loadStats(l)));
+            ['PREM', 'LALIGA', 'MLS'].forEach(lg => {
+                Object.values((statsData[lg] && statsData[lg].players) || {}).forEach(p => {
+                    if (p && p.name) out.player.push(p.name);
+                    if (p && p.team) out.club.push(canonicalTeamName(p.team));
+                });
+            });
+        } catch (e) { /* decoys are optional */ }
+        return out;
+    }
+
+    function buildUniverses() {
+        const clubAnswers = [];
+        K.qs.forEach(q => { if (q.type === 'club') q.answers.forEach(a => clubAnswers.push(a.name)); });
+        K.uni = K.qs.map(q => {
+            if (q.type === 'player') return buildUniverse(q, K.extra.player);
+            if (q.type === 'club') return buildUniverse(q, [...K.extra.club, ...clubAnswers]);
+            return buildUniverse(q, []);
+        });
+    }
+
+    // ---------- views ----------
+    function render() {
+        const c = el(); if (!c || !K) return;
+        if (K.phase === 'intro') c.innerHTML = introHTML();
+        else if (K.phase === 'loading') c.innerHTML = `<div style="text-align:center;color:#666;padding:64px 0;font-size:13px;">Loading...</div>`;
+        else if (K.phase === 'q') { c.innerHTML = questionHTML(); const i = document.getElementById('kInput'); if (i) i.focus(); }
+        else if (K.phase === 'result') c.innerHTML = resultHTML();
+        else if (K.phase === 'final') c.innerHTML = finalHTML();
+        if (window.scrollTo) window.scrollTo(0, 0);
+    }
+
+    function tierLegend() {
+        return TIER_ORDER.map(t => `<div style="display:flex;align-items:center;gap:8px;padding:5px 0;font-size:12px;border-bottom:1px solid #1a1a1a;">
+            <span style="width:8px;height:8px;border-radius:50%;background:${tierColor[t]};"></span>
+            <span style="flex:1;font-weight:700;">${TIERS[t].name}</span>
+            <span style="color:#777;">${TIERS[t].depth.toLocaleString()}m</span>
+            <span style="width:56px;text-align:right;font-weight:900;">${TIERS[t].pts} pts</span></div>`).join('');
+    }
+
+    function introHTML() {
+        return wrap(`
+            <div style="padding:8px 0 16px;">
+                <div style="${LBL}">Game · ${esc(KRILLION.week)}</div>
+                <div style="font-size:26px;font-weight:900;margin:2px 0 6px;">ACSF Krillion</div>
+                <div style="font-size:13px;color:#999;line-height:1.5;">Five questions, one answer each. The more obscure your answer, the deeper it sits and the more points it's worth. This edition only covers the <b style="color:#ddd;">${esc(KRILLION.seasons)}</b> seasons.</div>
+            </div>
+            <div style="${P0}padding:4px 14px;margin-bottom:12px;">${tierLegend()}</div>
+            <div style="${P0}padding:12px 14px;font-size:12px;color:#aaa;line-height:1.6;margin-bottom:16px;">
+                You get ${TIME_LIMIT} seconds per question. Spelling doesn't have to be perfect, answers are autocorrected. A wrong answer or no answer scores zero. Maximum score is ${TIERS.K.pts * KRILLION.questions.length}.
+            </div>
+            <div style="text-align:center;">${btn('Start', 'kStart()', true)}</div>`);
+    }
+
+    function timerBar() {
+        return `<div style="height:4px;background:#1f1f1f;border-radius:2px;margin-bottom:6px;"><div id="kBar" style="height:4px;background:#00ff85;border-radius:2px;width:100%;"></div></div>
+            <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:800;color:#777;margin-bottom:14px;"><span id="kClock" style="color:#00ff85;">${TIME_LIMIT}s</span><span>${currentScore()} pts</span></div>`;
+    }
+    function currentScore() { return K.results.reduce((s, r) => s + r.pts, 0); }
+
+    function questionHTML() {
+        const q = K.qs[K.idx];
+        const noSuggest = q.type === 'manager';
+        return wrap(`
+            <div style="${LBL}margin-bottom:8px;">Question ${K.idx + 1} of ${K.qs.length}</div>
+            ${timerBar()}
+            <div style="${P0}padding:18px 16px;margin-bottom:14px;font-size:18px;font-weight:800;line-height:1.3;">${esc(q.text)}</div>
+            <div style="position:relative;">
+                <input id="kInput" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${q.type === 'player' ? 'Type a player' : q.type === 'club' ? 'Type a club' : 'Type a manager'}" oninput="kInput(this.value)" onkeydown="if(event.key==='Enter'){kSubmit();}" style="width:100%;background:#111;border:1px solid #2a2a2a;border-radius:8px;padding:13px 14px;font-size:15px;color:#fff;outline:none;">
+                <div id="kSug" style="${noSuggest ? 'display:none;' : ''}"></div>
+            </div>
+            <div id="kInterp" style="font-size:11px;color:#777;min-height:16px;margin:8px 2px 14px;"></div>
+            <div style="text-align:center;">${btn('Lock in answer', 'kSubmit()', true)}</div>`);
+    }
+
+    function tickUI() {
+        const bar = document.getElementById('kBar'), clk = document.getElementById('kClock');
+        if (!bar || !clk) return;
+        bar.style.width = Math.max(0, (K.left / TIME_LIMIT) * 100) + '%';
+        bar.style.background = K.left <= 5 ? '#ef4444' : '#00ff85';
+        clk.textContent = Math.ceil(K.left) + 's';
+        clk.style.color = K.left <= 5 ? '#ef4444' : '#00ff85';
+    }
+
+    function startQuestion() {
+        K.phase = 'q'; K.left = TIME_LIMIT; K.typed = '';
+        render();
+        clearInterval(K.timer);
+        const t0 = Date.now();
+        K.timer = setInterval(() => {
+            if (!document.getElementById('kBar')) { clearInterval(K.timer); return; }   // user left the page
+            K.left = TIME_LIMIT - (Date.now() - t0) / 1000;
+            if (K.left <= 0) { K.left = 0; tickUI(); kSubmit(true); return; }
+            tickUI();
+        }, 100);
+    }
+
+    function resultHTML() {
+        const r = K.results[K.results.length - 1];
+        const q = K.qs[K.idx];
+        const last = K.idx >= K.qs.length - 1;
+        let body;
+        if (r.correct) {
+            const T = TIERS[r.tier];
+            body = `<div style="text-align:center;padding:6px 0 4px;">
+                <div style="${LBL}">${esc(T.name)}</div>
+                <div style="font-size:30px;font-weight:900;margin:4px 0;">${esc(r.matched)}</div>
+                <div style="font-size:13px;color:#999;">${T.depth.toLocaleString()}m deep</div>
+                <div style="font-size:34px;font-weight:900;color:#00ff85;margin-top:10px;">+${r.pts}</div>
+            </div>`;
+        } else {
+            body = `<div style="text-align:center;padding:6px 0 4px;">
+                <div style="${LBL}">${r.timeout && !r.typed ? 'Out of time' : 'Not on the list'}</div>
+                <div style="font-size:24px;font-weight:900;margin:6px 0;color:#bbb;">${r.matched ? esc(r.matched) : (r.typed ? esc(r.typed) : 'No answer')}</div>
+                <div style="font-size:34px;font-weight:900;color:#ef4444;margin-top:6px;">+0</div>
+            </div>`;
+        }
+        return wrap(`
+            <div style="${LBL}margin-bottom:10px;">Question ${K.idx + 1} of ${K.qs.length}</div>
+            <div style="${P0}padding:14px 16px;margin-bottom:12px;font-size:13px;color:#999;">${esc(q.text)}</div>
+            <div style="${P0}padding:18px 16px;margin-bottom:12px;">${body}</div>
+            <div style="text-align:center;font-size:12px;color:#777;margin-bottom:16px;">Score so far: <b style="color:#fff;">${currentScore()}</b></div>
+            <div style="text-align:center;">${btn(last ? 'See results' : 'Next question', 'kNext()', true)}</div>`);
+    }
+
+    function rankFor(score) { return RANKS.find(r => score <= r.max).name; }
+
+    function finalHTML() {
+        const score = currentScore();
+        const rows = K.results.map((r, i) => {
+            const T = r.correct ? TIERS[r.tier] : null;
+            const w = T ? (T.depth / MAX_DEPTH) * 100 : 0;
+            return `<div style="padding:10px 0;border-bottom:1px solid #1a1a1a;">
+                <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px;"><span style="color:#888;">Q${i + 1}</span><span style="font-weight:700;flex:1;margin:0 10px;">${r.correct ? esc(r.matched) : (r.matched ? esc(r.matched) : r.typed ? esc(r.typed) : 'No answer')}</span><b style="color:${r.correct ? '#00ff85' : '#ef4444'};">+${r.pts}</b></div>
+                <div style="height:6px;background:#1a1a1a;border-radius:3px;position:relative;"><div style="height:6px;border-radius:3px;width:${w}%;background:${r.correct ? tierColor[r.tier] : '#333'};"></div></div>
+                <div style="font-size:10px;color:#666;margin-top:4px;">${T ? `${T.name} · ${T.depth.toLocaleString()}m` : 'No score'}</div>
+            </div>`;
+        }).join('');
+        const answers = K.qs.map((q, i) => `<details style="border-bottom:1px solid #1a1a1a;padding:8px 0;">
+            <summary style="cursor:pointer;font-size:12px;font-weight:700;color:#bbb;">Q${i + 1}: all answers (${q.answers.length})</summary>
+            <div style="padding-top:8px;">${TIER_ORDER.map(t => {
+                const list = q.answers.filter(a => a.tier === t);
+                if (!list.length) return '';
+                return `<div style="margin-bottom:8px;"><div style="font-size:10px;font-weight:800;color:${tierColor[t]};text-transform:uppercase;letter-spacing:.06em;">${TIERS[t].name} · ${TIERS[t].pts} pts</div><div style="font-size:12px;color:#aaa;line-height:1.5;">${list.map(a => esc(a.name)).join(', ')}</div></div>`;
+            }).join('')}</div></details>`).join('');
+        return wrap(`
+            <div style="text-align:center;margin-bottom:16px;">
+                <div style="${LBL}">${esc(KRILLION.week)} · final</div>
+                <div style="font-size:44px;font-weight:900;line-height:1.1;margin:6px 0 2px;">${score}</div>
+                <div style="font-size:12px;color:#777;">out of ${TIERS.K.pts * K.qs.length}</div>
+                <div style="font-size:22px;font-weight:900;color:#00ff85;margin-top:10px;">${rankFor(score)}</div>
+            </div>
+            <div style="${P0}padding:4px 14px;margin-bottom:12px;">${rows}</div>
+            <div style="${P0}padding:4px 14px;margin-bottom:16px;">${answers}</div>
+            <div style="display:flex;gap:10px;justify-content:center;">${btn('Copy result', 'kCopy()', false)}${btn('Play again', 'kRestart()', true)}</div>
+            <div id="kCopied" style="text-align:center;font-size:11px;color:#00ff85;min-height:16px;margin-top:8px;"></div>`);
+    }
+
+    // ---------- handlers ----------
+    root.kOpen = function () {
+        if (K) clearInterval(K.timer);
+        K = newState();
+        render();
+    };
+    root.kRestart = function () { root.kOpen(); };
+    root.kStart = async function () {
+        K.phase = 'loading'; render();
+        K.extra = await loadExtras();
+        buildUniverses();
+        K.idx = 0; K.results = [];
+        startQuestion();
+    };
+    root.kInput = function (v) {
+        K.typed = v;
+        const uni = K.uni[K.idx];
+        const q = K.qs[K.idx];
+        const sug = document.getElementById('kSug');
+        if (sug && q.type !== 'manager') {
+            const list = suggest(v, uni);
+            sug.innerHTML = list.length ? `<div style="position:absolute;left:0;right:0;top:100%;margin-top:4px;background:#161616;border:1px solid #2a2a2a;border-radius:8px;overflow:hidden;z-index:5;">${list.map(it => `<div onclick="kPick(this.dataset.n)" data-n="${esc(it.name)}" style="padding:10px 14px;font-size:13px;cursor:pointer;border-bottom:1px solid #1f1f1f;">${esc(it.name)}</div>`).join('')}</div>` : '';
+        }
+        const interp = document.getElementById('kInterp');
+        if (interp) {
+            const r = norm(v).length >= 3 ? resolve(v, uni) : null;
+            interp.textContent = r && r.how !== 'exact' ? `Autocorrect: ${r.item.name}` : '';
+        }
+    };
+    root.kPick = function (name) {
+        const i = document.getElementById('kInput'); if (!i) return;
+        i.value = name; K.typed = name;
+        const sug = document.getElementById('kSug'); if (sug) sug.innerHTML = '';
+        const interp = document.getElementById('kInterp'); if (interp) interp.textContent = '';
+        i.focus();
+    };
+    root.kSubmit = function (timeout) {
+        if (!K || K.phase !== 'q') return;
+        clearInterval(K.timer);
+        const inp = document.getElementById('kInput');
+        const typed = (inp ? inp.value : K.typed || '').trim();
+        const uni = K.uni[K.idx];
+        const res = typed ? resolve(typed, uni, true) : null;
+        let r = { typed, matched: res ? res.item.name : '', correct: false, pts: 0, tier: null, timeout: !!timeout };
+        if (res && res.item.ref) {
+            const T = TIERS[res.item.ref.tier];
+            r = { typed, matched: res.item.ref.name, correct: true, pts: T.pts, tier: res.item.ref.tier, timeout: !!timeout };
+        }
+        K.results.push(r);
+        K.phase = 'result';
+        render();
+    };
+    root.kNext = function () {
+        if (K.idx >= K.qs.length - 1) { K.phase = 'final'; render(); return; }
+        K.idx++;
+        startQuestion();
+    };
+    root.kCopy = function () {
+        const score = currentScore();
+        const lines = [`ACSF Krillion ${KRILLION.week}`, `${score} pts · ${rankFor(score)}`,
+            ...K.results.map((r, i) => `Q${i + 1}: ${r.correct ? TIERS[r.tier].name + ' (' + TIERS[r.tier].depth + 'm)' : 'miss'}`)];
+        const text = lines.join('\n');
+        const done = () => { const c = document.getElementById('kCopied'); if (c) c.textContent = 'Copied'; };
+        try { navigator.clipboard.writeText(text).then(done, done); } catch (e) { done(); }
+    };
+
+    root.__kTest = { norm, resolve, suggest, parseQuestion, buildUniverse, KRILLION, TIERS, RANKS, rankFor: (s) => RANKS.find(r => s <= r.max).name };
 })();
 
 </script>
