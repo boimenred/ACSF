@@ -983,8 +983,8 @@ const STANDINGS_URLS = {
     PREM: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSPa0EQR6xx8XBuwpHytVja15wA0OsnqOvcKDGN-3jo4iavF09MyQhdAfpb3qcEKdPpZmZWBcmOEVRv/pub?gid=57541427&single=true&output=csv',
     LALIGA: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSPa0EQR6xx8XBuwpHytVja15wA0OsnqOvcKDGN-3jo4iavF09MyQhdAfpb3qcEKdPpZmZWBcmOEVRv/pub?gid=551232306&single=true&output=csv',
     MLS: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT03H3Or-8DCxNZkAnIdhVuwJsej-AEuo6VgZO3pG4WsBYt1HPxCLN0CsGa5P33XghzKltG5AiymB4q/pub?gid=1177278404&single=true&output=csv',
-    UCL: null,
-    EUROPA: null,
+    UCL: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSPa0EQR6xx8XBuwpHytVja15wA0OsnqOvcKDGN-3jo4iavF09MyQhdAfpb3qcEKdPpZmZWBcmOEVRv/pub?gid=1415778915&single=true&output=csv',
+    EUROPA: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSPa0EQR6xx8XBuwpHytVja15wA0OsnqOvcKDGN-3jo4iavF09MyQhdAfpb3qcEKdPpZmZWBcmOEVRv/pub?gid=1415778915&single=true&output=csv',
     WC2026: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRGHDcX_hIIzPlyqTZhiySqRNTQho5XFkyRaHqHa0tiPDC3D7zO_b3Mud054IRLzPKaHV1cERaYj3w0/pub?gid=175572507&single=true&output=csv'
 };
 
@@ -1551,7 +1551,9 @@ function loadStandingsData(lg) {
     return new Promise((resolve) => {
         // PREM and LALIGA use new column-index format (no Position col):
         // A=Team, B=MP, C=W, D=D, E=L, F=GF, G=GA, H=GD, I=PTS
-        const useIndexFormat = (lg === 'PREM' || lg === 'LALIGA');
+        const useIndexFormat = (lg === 'PREM' || lg === 'LALIGA' || lg === 'UCL' || lg === 'EUROPA');
+        // Column offset: UCL = A (0), UEL = L (11), domestic leagues = A (0)
+        const O = (lg === 'EUROPA') ? 11 : 0;
 
         Papa.parse(STANDINGS_URLS[lg], {
             download: true,
@@ -1561,22 +1563,22 @@ function loadStandingsData(lg) {
                 if (useIndexFormat) {
                     const raw = res.data || [];
                     // Auto-detect header: if first row col 0 is non-numeric (e.g. "Position", "POS", "#"), skip it
-                    const firstCell = (raw[0] && raw[0][0] || '').toString().trim();
+                    const firstCell = (raw[0] && raw[0][O] || '').toString().trim();
                     const hasHeader = firstCell === '' || isNaN(parseInt(firstCell, 10));
                     const dataRows = hasHeader ? raw.slice(1) : raw;
 
                     rows = dataRows.map((r) => {
-                            const pos  = parseInt(r[0] || 0, 10);
-                            const team = (r[1] || '').toString().trim();
+                            const pos  = parseInt(r[0+O] || 0, 10);
+                            const team = (r[1+O] || '').toString().trim();
                             if (!team || team.toLowerCase() === 'team' || team.toLowerCase() === 'position') return null;
-                            const mp  = parseInt(r[2] || 0, 10);
-                            const w   = parseInt(r[3] || 0, 10);
-                            const d   = parseInt(r[4] || 0, 10);
-                            const l   = parseInt(r[5] || 0, 10);
-                            const gf  = parseInt(r[6] || 0, 10);
-                            const ga  = parseInt(r[7] || 0, 10);
-                            const gd  = parseInt(r[8] || 0, 10);
-                            const pts = parseInt(r[9] || 0, 10);
+                            const mp  = parseInt(r[2+O] || 0, 10);
+                            const w   = parseInt(r[3+O] || 0, 10);
+                            const d   = parseInt(r[4+O] || 0, 10);
+                            const l   = parseInt(r[5+O] || 0, 10);
+                            const gf  = parseInt(r[6+O] || 0, 10);
+                            const ga  = parseInt(r[7+O] || 0, 10);
+                            const gd  = parseInt(r[8+O] || 0, 10);
+                            const pts = parseInt(r[9+O] || 0, 10);
                             return {
                                 pos: isNaN(pos) ? 0 : pos,
                                 team,
