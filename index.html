@@ -682,6 +682,7 @@ const LOGOS = {
     "Norwich": "https://thumb.wikimedia.org/wikipedia/en/thumb/1/17/Norwich_City_FC_logo.svg/1280px-Norwich_City_FC_logo.svg.png",
     "Millwall": "https://thumb.wikimedia.org/wikipedia/en/thumb/9/98/Millwall_FC_crest.svg/1280px-Millwall_FC_crest.svg.png",
     "Peterborough": "https://upload.wikimedia.org/wikipedia/en/9/9a/Peterborough_United_FC_crest.svg",
+    "Plymouth Argyle": "https://a.espncdn.com/i/teamlogos/soccer/500/307.png",
     "Barnsley": "https://upload.wikimedia.org/wikipedia/en/c/c9/Barnsley_FC.svg"
 };
 
@@ -695,6 +696,9 @@ function _normMatch(s) {
 }
 
 const TEAM_ALIASES = {
+    "middlesborough": "Middlesbrough",
+    "plymouth": "Plymouth Argyle",
+    "plymouth argyle fc": "Plymouth Argyle",
     "west bromwich albion": "West Brom",
     "west bromwich": "West Brom",
     "wba": "West Brom",
@@ -4652,7 +4656,9 @@ async function viewPlayer(playerKeyOrName) {
         // For leagues with MATCHDAY_DATES (PREM, LALIGA, MLS), we'll use date-based matching
         // For UCL/EUROPA, we'll continue using chronological index matching
         const config = TOTM_CONFIG[lg] || {};
-        const useDateBasedMatching = MATCHDAY_DATES[lg] !== undefined;
+        // PREM/LALIGA dates tables are from last season, so new-season games are matched by order:
+        // a team's Nth game of the season = matchday N. Only MLS still uses the date table.
+        const useDateBasedMatching = lg === 'MLS' && MATCHDAY_DATES[lg] !== undefined;
         
         const extractNumber = (label) => {
             // Extract first number from label
