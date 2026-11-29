@@ -6422,15 +6422,17 @@ async function viewArticle(articleId) {
         const rAdj = (r * n + 6.4 * 3) / (n + 3);
         const sc = POS_SCALE[p._g] || POS_SCALE.mid;
         const base = sc.off + (rAdj - 6.0) * sc.slope;
-        const gpg = (p.goals || 0) / n, apg = (p.assists || 0) / n, csg = (p.cleanSheets || 0) / n;
+        // goals / assists / clean sheets per match played (lightly smoothed so one-game flukes don't spike)
+        const per = n + 2;
+        const gpg = (p.goals || 0) / per, apg = (p.assists || 0) / per, csg = (p.cleanSheets || 0) / per;
         const g = p._g;
         let prod = 0;
-        if (g === 'st') prod = Math.min(15, gpg * 13 + apg * 6);
-        else if (g === 'lw' || g === 'rw') prod = Math.min(13, gpg * 12 + apg * 9);
-        else if (g === 'mid') prod = Math.min(11, gpg * 11 + apg * 10);
-        else if (g === 'lb' || g === 'rb') prod = Math.min(7, gpg * 11 + apg * 9 + csg * 3);
-        else if (g === 'cb') prod = Math.min(8, gpg * 11 + apg * 8 + csg * 5);
-        else if (g === 'gk') prod = Math.min(8, csg * 10);
+        if (g === 'st') prod = Math.min(18, gpg * 18 + apg * 8);
+        else if (g === 'lw' || g === 'rw') prod = Math.min(15, gpg * 16 + apg * 13);
+        else if (g === 'mid') prod = Math.min(13, gpg * 15 + apg * 13);
+        else if (g === 'lb' || g === 'rb') prod = Math.min(9, gpg * 14 + apg * 12 + csg * 3);
+        else if (g === 'cb') prod = Math.min(9, gpg * 14 + apg * 10 + csg * 5);
+        else if (g === 'gk') prod = Math.min(9, csg * 11);
         // regulars rate higher than fringe players
         const share = clamp(n / Math.max(1, ctx.teamMax || n), 0, 1.1);
         const starter = (share - 0.55) * 9;
@@ -6697,7 +6699,6 @@ async function viewArticle(articleId) {
                         <div style="position:relative;display:inline-block;">
                             ${photoHTML(p, 46, '#3a3a3a')}
                             <div style="position:absolute;right:-9px;bottom:-3px;background:#000;border:1px solid #333;border-radius:4px;padding:0 4px;font-size:10px;font-weight:900;color:${ovrColor(ovrOf(p))};line-height:15px;">${ovrOf(p)}</div>
-                            <div style="position:absolute;left:-8px;top:-4px;background:#fff;border-radius:50%;padding:1px;">${logoImg(p.team, 15)}</div>
                         </div>
                         <div style="font-size:10px;font-weight:700;margin-top:5px;line-height:1.1;">${esc(lastName(p.name))}</div>
                         <div style="font-size:9px;color:#7c8a82;">${SL[id].label}${p.round && p.round !== '-' ? ' · R' + p.round : ''}</div>
@@ -6815,7 +6816,7 @@ async function viewArticle(articleId) {
             </div>
             <div style="height:3px;background:#1f1f1f;margin-bottom:12px;"><div style="height:3px;background:#00ff85;width:${((11 - open.length) / 11) * 100}%;"></div></div>
             ${msg}
-            ${card(`<div style="display:flex;align-items:center;gap:12px;">${logoImg(t.name, 44)}<div style="flex:1;"><div style="font-size:18px;font-weight:900;">${esc(t.name)}</div><div style="font-size:11px;color:#777;">${LEAGUE_LABEL[t.league]} · pick one player</div></div><div style="text-align:right;"><div style="font-size:20px;font-weight:900;color:${ovrColor(t.ovr)};">${t.ovr}</div><div style="font-size:9px;color:#555;">XI</div></div></div>`)}
+            ${card(`<div style="display:flex;align-items:center;gap:14px;"><div style="width:56px;height:56px;border-radius:12px;background:#1a1a1a;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${logoImg(t.name, 38)}</div><div style="flex:1;"><div style="font-size:18px;font-weight:900;">${esc(t.name)}</div><div style="font-size:11px;color:#777;">${LEAGUE_LABEL[t.league]} · pick one player</div></div><div style="text-align:right;"><div style="font-size:20px;font-weight:900;color:${ovrColor(t.ovr)};">${t.ovr}</div><div style="font-size:9px;color:#555;">XI</div></div></div>`)}
             <div style="font-size:11px;color:#666;margin-bottom:8px;">Tap an open slot to target it (a wrong position is rejected), or tap a player to place him automatically.</div>
             ${pitchHTML(CC.xi, { selectable: true })}
             <div style="background:#111;border:1px solid #1e1e1e;border-radius:10px;padding:0 10px;margin-top:12px;">${rows}</div>`);
@@ -6930,15 +6931,41 @@ async function viewArticle(articleId) {
 
     // ---------- live match view ----------
     function startLive(A, B, res, stage, done) {
-        CC.live = { A, B, res, stage, done, minute: 0, shown: [], finished: false, maxMin: res.et ? 120 : 90 };
+        CC.live = { A, B, res, stage, done, minute: 0, finished: false, maxMin: res.et ? 120 : 90,
+            penPhase: false, penShown: 0, btn: '' };
         CC.phase = 'live';
         render();
         updateLive();
         clearInterval(CC.timer);
         CC.timer = setInterval(() => {
             const L = CC.live; if (!L) { clearInterval(CC.timer); return; }
+            if (L.penPhase) {
+                L.penShown++;
+                if (L.penShown >= L.res.pens.kicks.length) { clearInterval(CC.timer); L.penShown = L.res.pens.kicks.length; L.finished = true; }
+                updateLive();
+                return;
+            }
             L.minute++;
-            if (L.minute >= L.maxMin) { clearInterval(CC.timer); L.minute = L.maxMin; L.finished = true; }
+            if (L.minute >= L.maxMin) {
+                L.minute = L.maxMin;
+                if (L.res.pens) {
+                    // pause on the whiteboard, then take the kicks one at a time
+                    L.penPhase = true; L.penShown = 0;
+                    clearInterval(CC.timer);
+                    updateLive();
+                    setTimeout(() => {
+                        if (CC.live !== L || L.finished) return;
+                        CC.timer = setInterval(() => {
+                            if (CC.live !== L) { clearInterval(CC.timer); return; }
+                            L.penShown++;
+                            if (L.penShown >= L.res.pens.kicks.length) { clearInterval(CC.timer); L.penShown = L.res.pens.kicks.length; L.finished = true; }
+                            updateLive();
+                        }, 950);
+                    }, 1200);
+                    return;
+                }
+                clearInterval(CC.timer); L.finished = true;
+            }
             updateLive();
         }, 75);
     }
@@ -6981,17 +7008,43 @@ async function viewArticle(articleId) {
             <div id="ccFeed" style="${P0}padding:2px 12px;margin-bottom:12px;min-height:120px;"></div>
             <div id="ccLiveBtn" style="text-align:center;"></div>`);
     }
+    function penHTML(L) {
+        const pens = L.res.pens; if (!pens) return '';
+        const shown = pens.kicks.slice(0, L.penShown);
+        const sc = [0, 0]; shown.forEach(k => { if (k.scored) sc[k.side]++; });
+        const col = (side) => shown.filter(k => k.side === side).map(k =>
+            `<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #1a1a1a;font-size:12px;${side === 1 ? 'flex-direction:row-reverse;text-align:right;' : ''}">
+                <span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${k.scored ? '#00ff85' : '#ef4444'};flex-shrink:0;"></span>
+                <span style="${k.scored ? '' : 'color:#888;'}">${esc(k.player)}</span>
+                <span style="color:#555;font-size:10px;">${k.scored ? 'scores' : 'misses'}</span></div>`).join('');
+        return `<div style="padding:12px 0 4px;">
+            <div style="${LBL}text-align:center;margin-bottom:6px;">Penalty shootout</div>
+            <div style="text-align:center;font-size:22px;font-weight:900;margin-bottom:6px;">${sc[0]} - ${sc[1]}</div>
+            <div style="display:flex;gap:14px;"><div style="flex:1;">${col(0)}</div><div style="flex:1;">${col(1)}</div></div>
+        </div>`;
+    }
     function updateLive() {
         const L = CC.live; if (!L) return;
         const sc = document.getElementById('ccScore'); if (!sc) return;
         const g = liveScore(L);
         sc.textContent = `${g[0]} - ${g[1]}`;
         const clk = document.getElementById('ccClock');
-        clk.textContent = L.finished ? (L.res.pens ? 'FT · PENS' : L.res.et ? 'AET' : 'FULL TIME') : (L.minute > 90 ? `ET ${L.minute}'` : `${L.minute}'`);
-        document.getElementById('ccFeed').innerHTML = evHTML(L) + (L.finished && L.res.pens ? `<div style="padding:10px 0;font-size:12px;text-align:center;font-weight:800;">Penalties: ${L.res.pens.a} - ${L.res.pens.b}</div>` : '');
-        document.getElementById('ccLiveBtn').innerHTML = L.finished ? btn('Continue', 'ccLiveContinue()', true) : btn('Skip to full time', 'ccLiveSkip()', false);
+        clk.textContent = L.finished ? (L.res.pens ? 'FT · PENS' : L.res.et ? 'AET' : 'FULL TIME') : L.penPhase ? 'PENALTIES' : (L.minute > 90 ? `ET ${L.minute}'` : `${L.minute}'`);
+        document.getElementById('ccFeed').innerHTML = evHTML(L) + (L.penPhase || L.finished ? penHTML(L) : '');
+        // only touch the button when its state changes, otherwise clicks get lost while it is re-rendered
+        const state = L.finished ? 'continue' : 'skip';
+        if (L.btn !== state) {
+            L.btn = state;
+            document.getElementById('ccLiveBtn').innerHTML = state === 'continue' ? btn('Continue', 'ccLiveContinue()', true) : btn('Skip to full time', 'ccLiveSkip()', false);
+        }
     }
-    root.ccLiveSkip = function () { const L = CC.live; if (!L) return; clearInterval(CC.timer); L.minute = L.maxMin; L.finished = true; updateLive(); };
+    root.ccLiveSkip = function () {
+        const L = CC.live; if (!L) return;
+        clearInterval(CC.timer);
+        L.minute = L.maxMin; L.finished = true;
+        if (L.res.pens) { L.penPhase = true; L.penShown = L.res.pens.kicks.length; }
+        updateLive();
+    };
     root.ccLiveContinue = function () { const L = CC.live; if (!L) return; clearInterval(CC.timer); CC.live = null; L.done(); };
 
     // ---------- knockouts ----------
@@ -7183,7 +7236,7 @@ async function viewArticle(articleId) {
     root.ccFinish = finishTournament;
 
     // exposed for testing
-    root.__ccTest = { groupOf, computeOverall, buildPool, bestXI, makeSide, simMatch, simPens, SL, SLOT_IDS, lambdaFor };
+    root.__ccTest = { startLive, groupOf, computeOverall, buildPool, bestXI, makeSide, simMatch, simPens, SL, SLOT_IDS, lambdaFor };
 })();
 
 </script>
