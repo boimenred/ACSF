@@ -381,7 +381,6 @@
         <div class="right-sidebar">
             <div class="lineup-builder-trigger" onclick="openLineupBuilder()">
                 <div class="lineup-builder-trigger-title">Build your own XI</div>
-                <div class="lineup-builder-trigger-subtitle">Try our lineup builder</div>
                 <div class="lineup-trigger-preview">
                     <div class="lineup-trigger-dot"></div>
                     <div class="lineup-trigger-dot"></div>
@@ -399,16 +398,9 @@
 
             <div class="lineup-builder-trigger" style="margin-top:12px;" onclick="openContinentalCup()">
                 <div class="lineup-builder-trigger-title">ACSF Continental Cup</div>
-                <div class="lineup-builder-trigger-subtitle">Draft an XI and chase the trophy</div>
-                <div style="display:flex;gap:6px;">
-                    <span style="font-size:9px;font-weight:900;letter-spacing:.06em;color:#00ff85;border:1px solid #1e3d2c;border-radius:4px;padding:2px 6px;">11-ROUND DRAFT</span>
-                    <span style="font-size:9px;font-weight:900;letter-spacing:.06em;color:#00ff85;border:1px solid #1e3d2c;border-radius:4px;padding:2px 6px;">GROUPS + KNOCKOUTS</span>
-                </div>
             </div>
                 <div class="lineup-builder-trigger" style="margin-top:12px;" onclick="openKrillion()">
-                    <div style="font-size:15px;font-weight:900;">🌊 ACSF Krillion</div>
-                    <div style="font-size:11px;color:#999;margin-top:4px;">Drop the ball as deep as you can. 5 questions, 25s each.</div>
-                    <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;"><span style="font-size:9px;font-weight:800;padding:2px 7px;border-radius:99px;background:rgba(0,255,133,.12);color:#00ff85;">WEEKLY</span><span style="font-size:9px;font-weight:800;padding:2px 7px;border-radius:99px;background:rgba(255,255,255,.08);color:#bbb;">TRIVIA</span></div>
+                    <div class="lineup-builder-trigger-title">ACSF Krillion</div>
                 </div>
         </div>
 
@@ -3053,6 +3045,33 @@ function generateTOTMWithNav(group, league, currentIdx, totalMatchdays) {
     );
 }
 
+// Optimal assignment (Hungarian): rows = slots, columns = candidates, maximises total weight. Returns column index per row.
+function _assignMax(w) {
+    const n = w.length, m0 = n ? w[0].length : 0, m = Math.max(n, m0);
+    const BIG = 1e7;
+    const a = Array.from({ length: n + 1 }, (_, i) => Array.from({ length: m + 1 }, (_, j) => (i && j && j <= m0) ? -w[i - 1][j - 1] : (i && j ? BIG : 0)));
+    const u = new Array(n + 1).fill(0), v = new Array(m + 1).fill(0), p = new Array(m + 1).fill(0), way = new Array(m + 1).fill(0);
+    for (let i = 1; i <= n; i++) {
+        p[0] = i; let j0 = 0;
+        const minv = new Array(m + 1).fill(Infinity), used = new Array(m + 1).fill(false);
+        do {
+            used[j0] = true;
+            const i0 = p[j0]; let delta = Infinity, j1 = 0;
+            for (let j = 1; j <= m; j++) if (!used[j]) {
+                const cur = a[i0][j] - u[i0] - v[j];
+                if (cur < minv[j]) { minv[j] = cur; way[j] = j0; }
+                if (minv[j] < delta) { delta = minv[j]; j1 = j; }
+            }
+            for (let j = 0; j <= m; j++) { if (used[j]) { u[p[j]] += delta; v[j] -= delta; } else minv[j] -= delta; }
+            j0 = j1;
+        } while (p[j0] !== 0);
+        do { const j1 = way[j0]; p[j0] = p[j1]; j0 = j1; } while (j0);
+    }
+    const res = new Array(n).fill(null);
+    for (let j = 1; j <= m; j++) if (p[j] && j <= m0) res[p[j] - 1] = j - 1;
+    return res;
+}
+
 function generateTOTMFromGroup(group, league) {
     const players = group.players.slice();
     const data = statsData[league];
@@ -3068,20 +3087,7 @@ function generateTOTMFromGroup(group, league) {
     // 1) normalise positions into groups, 2) drop duplicate entries of the same player,
     // 3) fill slots from their own position group, 4) fall back to the nearest positions,
     // 5) only then use the best remaining outfield player. Goalkeepers only ever fill the GK slot.
-    const groupOf = (pos) => {
-        switch (pos) {
-            case 'GK': case 'G': return 'gk';
-            case 'LB': case 'LWB': return 'lb';
-            case 'RB': case 'RWB': return 'rb';
-            case 'CB': case 'DF': case 'D': case 'SW': return 'cb';
-            case 'CDM': case 'DM': case 'CM': case 'MF': case 'M': return 'mid';
-            case 'CAM': case 'AM': return 'cam';
-            case 'LM': case 'LW': return 'lw';
-            case 'RM': case 'RW': return 'rw';
-            case 'ST': case 'CF': case 'FW': case 'SS': case 'F': return 'st';
-            default: return 'unk';
-        }
-    };
+    const groupOf = (pos) => (_bxiGroups(pos)[0] || 'unk');
     const playerIndex = new Map();
     if (data && data.players) Object.values(data.players).forEach(pl => {
         const k = _normMatch(pl.name);
@@ -3101,33 +3107,41 @@ function generateTOTMFromGroup(group, league) {
     });
     const pool = Array.from(dedup.values()).sort((a, b) => b.rating - a.rating);
     const used = new Set();
-    const best = (groups) => {
-        for (const g of groups) {
-            const hit = pool.find(x => !used.has(x) && x.group === g);
-            if (hit) return hit;
-        }
-        return null;
-    };
+    // Every slot lists the positions that are natural for it and the nearby ones allowed as a last resort.
+    // Midfield slots never take wingers and wide slots never take central midfielders.
     const SLOTS = [
-        { id: 'gk',  pri: ['gk'],  fb: [] },
-        { id: 'cb1', pri: ['cb'],  fb: ['lb', 'rb', 'mid'] },
-        { id: 'cb2', pri: ['cb'],  fb: ['lb', 'rb', 'mid'] },
-        { id: 'lb',  pri: ['lb'],  fb: ['rb', 'cb'] },
-        { id: 'rb',  pri: ['rb'],  fb: ['lb', 'cb'] },
-        { id: 'dm1', pri: ['mid'], fb: ['cam', 'cb'] },
-        { id: 'dm2', pri: ['mid'], fb: ['cam', 'cb'] },
-        { id: 'lm',  pri: ['lw'],  fb: ['rw', 'cam', 'st'] },
-        { id: 'rm',  pri: ['rw'],  fb: ['lw', 'cam', 'st'] },
-        { id: 'cam', pri: ['cam'], fb: ['mid', 'lw', 'rw', 'st'] },
-        { id: 'st',  pri: ['st'],  fb: ['cam', 'lw', 'rw'] }
+        { id: 'gk',  nat: ['gk'],  fb: [] },
+        { id: 'cb1', nat: ['cb'],  fb: ['lb', 'rb'] },
+        { id: 'cb2', nat: ['cb'],  fb: ['lb', 'rb'] },
+        { id: 'lb',  nat: ['lb'],  fb: ['rb', 'cb'] },
+        { id: 'rb',  nat: ['rb'],  fb: ['lb', 'cb'] },
+        { id: 'dm1', nat: ['mid'], fb: ['cam'] },
+        { id: 'dm2', nat: ['mid'], fb: ['cam'] },
+        { id: 'lm',  nat: ['lw'],  fb: ['rw', 'cam'] },
+        { id: 'rm',  nat: ['rw'],  fb: ['lw', 'cam'] },
+        { id: 'cam', nat: ['cam'], fb: ['mid', 'st'] },
+        { id: 'st',  nat: ['st'],  fb: ['cam', 'lw', 'rw'] }
     ];
+    const cand = pool.map(p => ({ p, gs: _bxiGroups(p.pos) }));
+    // weights: a natural position always beats a fallback (+1000); a listed secondary position costs a little;
+    // a fallback costs rating; goalkeepers only ever play in goal and nobody else plays there
+    const W = SLOTS.map(sl => cand.map(c => {
+        const isGK = c.gs[0] === 'gk' || (!c.gs.length && c.p.group === 'gk');
+        if (sl.id === 'gk') return isGK ? 1000 + c.p.rating : -1e6;
+        if (isGK) return -1e6;
+        const ni = c.gs.findIndex(g => sl.nat.includes(g));
+        if (ni >= 0) return 1000 + c.p.rating - (ni > 0 ? 0.15 : 0);
+        if (c.gs.some(g => sl.fb.includes(g))) return c.p.rating - 0.6;
+        return c.gs.length ? -1e6 : c.p.rating - 2.5;     // unknown position: only as a last resort
+    }));
+    const asg = _assignMax(W);
     const pick = {};
-    SLOTS.forEach(sl => { const h = best(sl.pri); if (h) { used.add(h); pick[sl.id] = h; } });
-    SLOTS.forEach(sl => { if (pick[sl.id]) return; const h = best(sl.fb); if (h) { used.add(h); pick[sl.id] = h; } });
+    SLOTS.forEach((sl, i) => { const j = asg[i]; if (j != null && j >= 0 && W[i][j] > -1e5) { pick[sl.id] = cand[j].p; used.add(cand[j].p); } });
+    // anything still empty (tiny pool): best unused outfield player
     SLOTS.forEach(sl => {
         if (pick[sl.id] || sl.id === 'gk') return;
-        const h = pool.find(x => !used.has(x) && x.group !== 'gk');
-        if (h) { used.add(h); pick[sl.id] = h; }
+        const hit = pool.find(x => !used.has(x) && x.group !== 'gk');
+        if (hit) { used.add(hit); pick[sl.id] = hit; }
     });
     const one = (id) => pick[id] ? [pick[id]] : [];
     const gk = one('gk'), lb = one('lb'), rb = one('rb'), lcdm = one('dm1'), rcdm = one('dm2');
@@ -4101,7 +4115,7 @@ function renderTeamStatsTable(sortKey) {
             ${cells}</tr>`;
     }).join('');
     box.innerHTML = `
-        <div class="text-[10px] font-black text-zinc-500 uppercase mb-2">Team Stats Leaderboard <span class="normal-case text-zinc-600">(tap a column to rank)</span></div>
+        <div class="text-[10px] font-black text-zinc-500 uppercase mb-2">Team Stats Leaderboard</div>
         <div class="bg-zinc-900/40 border border-zinc-800 rounded-xl overflow-x-auto">
             <table class="w-full text-sm">
                 <thead><tr class="text-[10px] font-black text-zinc-500 uppercase border-b border-zinc-800">
@@ -4150,7 +4164,7 @@ function _bxiGroups(pos) {
 }
 // slot -> groups that are natural for it, and groups allowed only as a flagged out-of-position fallback
 const BXI_NATURAL = { GK:['gk'], LB:['lb'], RB:['rb'], CB:['cb'], CM:['mid'], CAM:['cam'], LM:['lw'], LW:['lw'], RM:['rw'], RW:['rw'], ST:['st'] };
-const BXI_FALLBACK = { GK:[], LB:['rb','cb'], RB:['lb','cb'], CB:['lb','rb'], CM:['cam'], CAM:['mid','lw','rw'], LM:['rw','cam'], LW:['rw','cam','st'], RM:['lw','cam'], RW:['lw','cam','st'], ST:['cam','lw','rw'] };
+const BXI_FALLBACK = { GK:[], LB:['rb','cb'], RB:['lb','cb'], CB:['lb','rb'], CM:['cam'], CAM:['mid','st'], LM:['rw','cam'], LW:['rw','cam'], RM:['lw','cam'], RW:['lw','cam'], ST:['cam','lw','rw'] };
 const BXI_SLOT_LABEL = { GK:'GK', LB:'LB', CB:'CB', RB:'RB', CM:'CM', CAM:'CAM', LM:'LM', RM:'RM', LW:'LW', RW:'RW', ST:'ST' };
 const BXI_GROUP_COLOR = { GK:'#fbbf24', def:'#38bdf8', mid:'#00ff85', att:'#f87171' };
 function _bxiSlotColor(slot) { return slot === 'GK' ? BXI_GROUP_COLOR.GK : ['LB','CB','RB'].includes(slot) ? BXI_GROUP_COLOR.def : ['CM','CAM'].includes(slot) ? BXI_GROUP_COLOR.mid : BXI_GROUP_COLOR.att; }
@@ -4173,39 +4187,23 @@ function buildBestXI(players, form, avoid) {
     const slots = BXI_FORMS[form];
     const maxGP = Math.max(1, ...players.map(p => Number(p.matches) || 0));
     const pool = players.map(p => { const gs = _bxiGroups(p.__pos); return gs.length ? { p, gs, base: _bxiScore(p, gs[0], maxGP) } : null; }).filter(Boolean);
-    const used = new Set();
+    // natural position beats any fallback (+1000); wingers never fill central midfield and the reverse
+    const W = slots.map(s => pool.map(c => {
+        const idx = c.gs.findIndex(g => BXI_NATURAL[s].includes(g));
+        if (idx >= 0) {
+            const rot = (avoid && avoid.has(c.p) && s !== 'GK') ? 0.9 : 1;
+            return 1000 + c.base * (idx === 0 ? 1 : 0.96) * rot;
+        }
+        if (c.gs.some(g => BXI_FALLBACK[s].includes(g))) return c.base * 0.8;
+        return -1e6;
+    }));
+    const asg = _assignMax(W);
     const out = new Array(slots.length).fill(null), oop = new Array(slots.length).fill(false);
-    const rank = s => ({ GK: 0, ST: 1, CB: 2, LB: 3, RB: 3, CAM: 4, LW: 5, RW: 5, LM: 5, RM: 5, CM: 6 })[s];
-    const order = slots.map((s, i) => i).sort((a, b) => rank(slots[a]) - rank(slots[b]));
     let total = 0;
-    // pass 1: natural position only (primary listed position first, other listed positions slightly lower)
-    order.forEach(i => {
-        const nat = BXI_NATURAL[slots[i]];
-        let best = null, bs = -1e9;
-        pool.forEach(c => {
-            if (used.has(c.p)) return;
-            const idx = c.gs.findIndex(g => nat.includes(g));
-            if (idx < 0) return;
-            // players already picked in another formation are marked down so each shape gets some different faces (not the keeper)
-            const rot = (avoid && avoid.has(c.p) && slots[i] !== 'GK') ? 0.9 : 1;
-            const sc = c.base * (idx === 0 ? 1 : 0.96) * rot;
-            if (sc > bs) { bs = sc; best = c; }
-        });
-        if (best) { used.add(best.p); out[i] = best.p; total += Math.max(0, bs); }
-    });
-    // pass 2: only fill still-empty slots with a nearby position, flagged out of position
-    order.forEach(i => {
-        if (out[i]) return;
-        const fb = BXI_FALLBACK[slots[i]];
-        let best = null, bs = -1e9;
-        pool.forEach(c => {
-            if (used.has(c.p)) return;
-            const idx = c.gs.findIndex(g => fb.includes(g));
-            if (idx < 0) return;
-            const sc = c.base * 0.85;
-            if (sc > bs) { bs = sc; best = c; }
-        });
-        if (best) { used.add(best.p); out[i] = best.p; oop[i] = true; total += Math.max(0, bs); }
+    slots.forEach((s, i) => {
+        const j = asg[i];
+        if (j == null || j < 0 || W[i][j] < -1e5) return;
+        out[i] = pool[j].p; oop[i] = W[i][j] < 500; total += Math.max(0, W[i][j] >= 500 ? W[i][j] - 1000 : W[i][j]);
     });
     return { slots, xi: out, oop, total, filled: out.filter(Boolean).length };
 }
@@ -4246,7 +4244,7 @@ function _bxiHTML(res, form, best) {
     const pill = (v, l) => `<div style="flex:1;text-align:center;padding:10px 4px;"><div style="font-size:18px;font-weight:900;">${v}</div><div style="font-size:9px;font-weight:800;color:#777;text-transform:uppercase;letter-spacing:.06em;">${l}</div></div>`;
     return `<div class="stat-card" style="padding:0;overflow:hidden;">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:14px 16px;">
-            <div><div style="font-size:13px;font-weight:900;">Suggested Best XI</div><div style="font-size:10px;color:#666;margin-top:2px;">Built from this season's stats, players kept in their listed positions</div></div>
+            <div><div style="font-size:13px;font-weight:900;">Suggested Best XI</div></div>
             <div style="display:flex;gap:2px;background:#161616;border:1px solid #262626;border-radius:10px;padding:3px;">${tabs}</div>
         </div>
         <div style="position:relative;margin:0 12px;border-radius:12px;overflow:hidden;background:repeating-linear-gradient(0deg,#0d3320 0,#0d3320 44px,#0f3a24 44px,#0f3a24 88px);border:1px solid #1d5a3a;padding:26px 6px 22px;display:flex;flex-direction:column;justify-content:space-between;gap:20px;min-height:${res.slots.length > 0 ? 520 : 400}px;">
@@ -4753,7 +4751,6 @@ async function viewTeam(teamName, league) {
                     <div class="font-black">${goalsLeader ? goalsLeader.name : '-'}</div>
                     <div class="font-black text-[#00ff85] font-mono">${goalsLeader ? (goalsLeader.goals||0) : '-'}</div>
                 </div>
-                <div class="text-[10px] text-zinc-500 mt-1">Tap to view full goals leaderboard</div>
             </div>
 
             <div class="leader-pill" onclick="showTeamLeaderboard('assists')">
@@ -4762,7 +4759,6 @@ async function viewTeam(teamName, league) {
                     <div class="font-black">${assistsLeader ? assistsLeader.name : '-'}</div>
                     <div class="font-black text-[#00ff85] font-mono">${assistsLeader ? (assistsLeader.assists||0) : '-'}</div>
                 </div>
-                <div class="text-[10px] text-zinc-500 mt-1">Tap to view full assists leaderboard</div>
             </div>
 
             <div class="leader-pill" onclick="showTeamLeaderboard('ratings')">
@@ -4771,7 +4767,6 @@ async function viewTeam(teamName, league) {
                     <div class="font-black">${ratingLeader ? ratingLeader.name : '-'}</div>
                     <div class="font-black text-[#00ff85] font-mono">${ratingLeader ? _fmtRating(ratingLeader.avgRating) : '-'}</div>
                 </div>
-                <div class="text-[10px] text-zinc-500 mt-1">Tap to view full ratings leaderboard</div>
             </div>
         </div>
 
@@ -6619,7 +6614,6 @@ function renderGames() {
                 <span class="text-2xl">${g.icon}</span>
             </div>
             <h3 class="text-lg font-black mb-1">${g.title}</h3>
-            <div class="text-[12px] text-zinc-500 mb-3">${g.tagline}</div>
             <div class="text-[10px] text-[#00ff85] font-black mt-3">${g.id === 'build-your-xi' ? 'OPEN BUILDER →' : g.id === 'krillion' ? 'PLAY →' : 'START THE DRAFT →'}</div>
         </div>
     `).join('');
@@ -7082,13 +7076,11 @@ async function viewArticle(articleId) {
             <div style="padding:8px 0 18px;">
                 <div style="${LBL}">Game</div>
                 <div style="font-size:26px;font-weight:900;margin:2px 0 6px;">ACSF Continental Cup</div>
-                <div style="font-size:13px;color:#999;line-height:1.5;">Draft an XI from clubs across the Premier League, La Liga and MLS, then take them through a four-group cup.</div>
             </div>
             ${card(rule(1, 'Draft over 11 rounds. Each round you get a random club (no repeats) and take one of its players.') +
                 rule(2, 'Slots are GK, LB, CB, CB, RB, three CM/CAM, LW/LM, RW/RM and ST. A player only fits a slot that matches his main position.') +
-                rule(3, 'Overalls use match ratings, goals, assists, clean sheets, playing time, profile, club form and league strength.') +
-                rule(4, 'Four groups of four, three games each. The top two go through to the quarter-finals.') +
-                rule(5, 'Knockouts go to extra time and penalties if level.'), 'padding:4px 14px;')}
+                rule(3, 'Four groups of four, three games each. The top two go through to the quarter-finals.') +
+                rule(4, 'Knockouts go to extra time and penalties if level.'), 'padding:4px 14px;')}
             <div style="text-align:center;margin-top:18px;">${btn('View ratings and start', 'ccStart()', true)}</div>`);
     }
 
@@ -7128,7 +7120,6 @@ async function viewArticle(articleId) {
         return wrap(`
             <div style="${LBL}">Before the draft</div>
             <div style="font-size:22px;font-weight:900;margin:2px 0 4px;">Team and player ratings</div>
-            <div style="font-size:12px;color:#888;margin-bottom:12px;">Team rating is the average of each club's best XI. Tap a club to see its players.</div>
             <div style="display:flex;gap:6px;margin-bottom:10px;overflow-x:auto;">${tabs}</div>
             <input id="ccRSearch" value="${esc(CC.rQuery || '')}" oninput="ccRatingsSearch(this.value)" placeholder="Search club or player" style="width:100%;background:#111;border:1px solid #1e1e1e;border-radius:8px;padding:10px 12px;font-size:13px;color:#fff;margin-bottom:8px;outline:none;">
             <div id="ccRList" style="background:#111;border:1px solid #1e1e1e;border-radius:10px;padding:0 12px;max-height:60vh;overflow-y:auto;">${ratingsListHTML()}</div>
@@ -7161,7 +7152,6 @@ async function viewArticle(articleId) {
             <div style="height:3px;background:#1f1f1f;margin-bottom:12px;"><div style="height:3px;background:#00ff85;width:${((11 - open.length) / 11) * 100}%;"></div></div>
             ${msg}
             ${card(`<div style="display:flex;align-items:center;gap:14px;"><div style="width:56px;height:56px;border-radius:12px;background:#1a1a1a;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${logoImg(t.name, 38)}</div><div style="flex:1;"><div style="font-size:18px;font-weight:900;">${esc(t.name)}</div><div style="font-size:11px;color:#777;">${LEAGUE_LABEL[t.league]} · pick one player</div></div><div style="text-align:right;"><div style="font-size:20px;font-weight:900;color:${ovrColor(t.ovr)};">${t.ovr}</div><div style="font-size:9px;color:#555;">XI</div></div></div>`)}
-            <div style="font-size:11px;color:#666;margin-bottom:8px;">Tap an open slot to target it (a wrong position is rejected), or tap a player to place him automatically.</div>
             ${pitchHTML(CC.xi, { selectable: true })}
             <div style="background:#111;border:1px solid #1e1e1e;border-radius:10px;padding:0 10px;margin-top:12px;">${rows}</div>`);
     }
@@ -7925,12 +7915,12 @@ async function viewArticle(articleId) {
             <div style="padding:8px 0 16px;">
                 <div style="${LBL}">Game · ${esc(KRILLION.week)}</div>
                 <div style="font-size:26px;font-weight:900;margin:2px 0 6px;">ACSF Krillion</div>
-                <div style="font-size:13px;color:#999;line-height:1.5;">Five questions, one answer each. The more obscure your answer, the deeper it sits and the more points it's worth. This edition only covers the <b style="color:#ddd;">${esc(KRILLION.seasons)}</b> seasons.</div>
+                <div style="font-size:13px;color:#999;">${esc(KRILLION.seasons)} seasons only</div>
             </div>
             ${sceneHTML({})}
             <div style="${P0}padding:4px 14px;margin-bottom:12px;">${tierLegend()}</div>
             <div style="${P0}padding:12px 14px;font-size:12px;color:#aaa;line-height:1.6;margin-bottom:16px;">
-                You get ${TIME_LIMIT} seconds per question and can keep guessing until the clock runs out. Spelling doesn't have to be perfect, answers are autocorrected. Running out of time without a correct answer scores zero. Maximum score is ${TIERS.K.pts * KRILLION.questions.length}.
+                ${TIME_LIMIT} seconds per question · max ${TIERS.K.pts * KRILLION.questions.length} points
             </div>
             <div style="text-align:center;">${btn('Start', 'kStart()', true)}</div>`);
     }
