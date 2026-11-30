@@ -1124,7 +1124,13 @@ function _pickBestPhotoKey(normalizedName) {
     return null;
 }
 
+const __photoNameByUrl = new Map();
 function getPlayerPhotoUrl(playerName, teamName) {
+    const u = __getPlayerPhotoUrlRaw(playerName, teamName);
+    if (u) __photoNameByUrl.set(u, String(playerName || ''));
+    return u;
+}
+function __getPlayerPhotoUrlRaw(playerName, teamName) {
     const n = normalizeName(playerName);
     if (!n) return null;
 
@@ -1163,8 +1169,8 @@ function getPlayerPhotoUrl(playerName, teamName) {
 /* ---- Free online fallback: Wikipedia search (photo) + Wikidata (bio), cached in localStorage ---- */
 function __wkLoad(k) { try { return JSON.parse(localStorage.getItem(k) || '{}'); } catch (e) { return {}; } }
 function __wkStore(k, o) { try { localStorage.setItem(k, JSON.stringify(o)); } catch (e) {} }
-const __wkFind = __wkLoad('wkf_v2');      // name -> { thumb, qid, title } | { none:1 }
-const __wkBio = __wkLoad('wkb_v2');       // name -> { dob, heightCm, nationality } | { none:1 }
+const __wkFind = __wkLoad('wkf_v3');      // name -> { thumb, qid, title } | { none:1 }
+const __wkBio = __wkLoad('wkb_v3');       // name -> { dob, heightCm, nationality } | { none:1 }
 const __wkPending = new Map();
 const __wkNorm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 function __wkOnce(key, fn) {
@@ -1193,8 +1199,11 @@ async function __wikiFind(name) {
                 const nameOk = toks.length === 1 ? t.includes(last) : (t.includes(last) && toks.filter(x => t.includes(x)).length >= Math.min(2, toks.length));
                 return nameOk && /football|soccer/i.test(pg.description || '');
             });
-            const res = hit ? { thumb: (hit.thumbnail && hit.thumbnail.source) || '', qid: (hit.pageprops && hit.pageprops.wikibase_item) || '', title: hit.title } : { none: 1 };
-            __wkFind[name] = res; __wkStore('wkf_v2', __wkFind);
+            // only keep portrait-shaped images: wide pictures are almost always match / action shots, not headshots
+            const th = hit && hit.thumbnail;
+            const portrait = th && th.height >= th.width * 0.9;
+            const res = hit ? { thumb: portrait ? th.source : '', qid: (hit.pageprops && hit.pageprops.wikibase_item) || '', title: hit.title } : { none: 1 };
+            __wkFind[name] = res; __wkStore('wkf_v3', __wkFind);
             return res.none ? null : res;
         } catch (e) { return null; }     // network problem: don't cache a miss
     });
@@ -1231,7 +1240,7 @@ async function __wikiBio(name) {
                 if (lab) out.nationality = lab.value;
             }
             const res = (out.dob || out.heightCm || out.nationality) ? out : { none: 1 };
-            __wkBio[name] = res; __wkStore('wkb_v2', __wkBio);
+            __wkBio[name] = res; __wkStore('wkb_v3', __wkBio);
             return res.none ? null : res;
         } catch (e) { return null; }
     });
@@ -1243,8 +1252,8 @@ window.addEventListener('error', async (e) => {
     const src = img.getAttribute('src') || '';
     let name = '';
     if (src.startsWith('wikiphoto://')) name = decodeURIComponent(src.slice(12));
-    else if (src.startsWith('player-images/')) name = img.alt || '';
-    if (!name || name === 'Player') return;
+    else if (src.startsWith('player-images/')) name = __photoNameByUrl.get(src) || (img.alt && img.alt !== 'Player' ? img.alt : '');
+    if (!name) return;
     img.dataset.wk = '1';
     e.stopImmediatePropagation();
     const url = await __wikiPhoto(name);
@@ -2222,14 +2231,28 @@ async function loadPlayerProfiles() {
     console.log('Market values CSV sample (first 3 rows):', mvRows.slice(0, 3));
     
     // Build market value map: playerId -> euros (use LAST entry for each ID)
-    const mvById = new Map();
+    const mvById = new Map(), mvDate = new Map();
+    const parseMoney = (raw) => {
+        const s = String(raw == null ? '' : raw).trim().toLowerCase();
+        if (!s) return NaN;
+        const n = parseFloat(s.replace(/[^0-9.]/g, ''));
+        if (isNaN(n)) return NaN;
+        if (/\d\s*(m|mn|million)\b/.test(s)) return n * 1e6;
+        if (/\d\s*(k|th|thousand)\b/.test(s)) return n * 1e3;
+        return n;
+    };
     mvRows.forEach((r, idx) => {
+        const keys = Object.keys(r);
         const id  = (r.player_id || r.Player_ID || r.PlayerID || r.id || r.ID || Object.values(r)[0] || '').toString().trim();
-        const val = parseFloat((r.market_value || r.MarketValue || r.value || r.Value || r.mv || r.MV || Object.values(r)[2] || '').toString().replace(/[^0-9.]/g, ''));
-        if (id && !isNaN(val)) {
-            mvById.set(id, val); // Overwrite each time = last entry wins
-            if (idx < 3) console.log(`MV debug row ${idx}: id=${id}, value=${val}`);
-        }
+        const dk = keys.find(k => /date|updated|as_of/i.test(k));
+        const t = dk ? Date.parse(r[dk]) : NaN;
+        const eurKey = keys.find(k => /market_value_in_eur|value_eur|eur/i.test(k));
+        const val = parseMoney(eurKey ? r[eurKey] : (r.market_value || r.MarketValue || r.value || r.Value || r.mv || r.MV || Object.values(r)[2]));
+        if (!id || isNaN(val)) return;
+        // keep the most recent entry per player (by date column when present, otherwise the last row)
+        const prev = mvDate.get(id);
+        const when = isNaN(t) ? -Infinity : t;
+        if (prev === undefined || when >= prev) { mvById.set(id, val); mvDate.set(id, when); }
     });
     console.log(`Loaded ${mvById.size} market values (latest for each player_id)`);
 
@@ -4146,7 +4169,7 @@ function _bxiScore(p, g, maxGP) {
     s *= Math.min(1, 0.45 + 0.55 * (gp / Math.max(1, maxGP * 0.6)));
     return s;
 }
-function buildBestXI(players, form) {
+function buildBestXI(players, form, avoid) {
     const slots = BXI_FORMS[form];
     const maxGP = Math.max(1, ...players.map(p => Number(p.matches) || 0));
     const pool = players.map(p => { const gs = _bxiGroups(p.__pos); return gs.length ? { p, gs, base: _bxiScore(p, gs[0], maxGP) } : null; }).filter(Boolean);
@@ -4163,7 +4186,9 @@ function buildBestXI(players, form) {
             if (used.has(c.p)) return;
             const idx = c.gs.findIndex(g => nat.includes(g));
             if (idx < 0) return;
-            const sc = c.base * (idx === 0 ? 1 : 0.96);
+            // players already picked in another formation are marked down so each shape gets some different faces (not the keeper)
+            const rot = (avoid && avoid.has(c.p) && slots[i] !== 'GK') ? 0.9 : 1;
+            const sc = c.base * (idx === 0 ? 1 : 0.96) * rot;
             if (sc > bs) { bs = sc; best = c; }
         });
         if (best) { used.add(best.p); out[i] = best.p; total += Math.max(0, bs); }
@@ -4233,21 +4258,42 @@ function _bxiHTML(res, form, best) {
         </div>
     </div>`;
 }
+function _bxiPlayers() {
+    return (currentTeamPlayersList || []).filter(p => p && p.name).map(p => {
+        let pos = p.position;
+        if (!_bxiGroups(pos).length && playerProfilesCache) { try { const pr = getPlayerProfile(p.name); if (pr && pr.position) pos = pr.position; } catch (e) {} }
+        return Object.assign({}, p, { __pos: pos });
+    });
+}
+function _bxiCompute(players) {
+    // shape with the best raw fit goes first; the others avoid reusing its players where a close alternative exists
+    const raw = {};
+    Object.keys(BXI_FORMS).forEach(f => { raw[f] = buildBestXI(players, f); });
+    const order = Object.keys(raw).sort((a, b) => (raw[b].filled - raw[a].filled) || (raw[b].total - raw[a].total));
+    const results = {}, avoid = new Set();
+    order.forEach((f, i) => {
+        results[f] = i === 0 ? raw[f] : buildBestXI(players, f, avoid);
+        results[f].xi.forEach(p => p && avoid.add(p));
+    });
+    return { results, best: order[0] };
+}
 async function renderTeamBestXI(form) {
     const box = document.getElementById('teamBestXI');
     if (!box) return;
-    try { await loadPlayerProfiles(); } catch (e) {}
-    const players = (currentTeamPlayersList || []).filter(p => p && p.name).map(p => {
-        let pos = p.position;
-        if (!_bxiGroups(pos).length) { try { const pr = getPlayerProfile(p.name); if (pr && pr.position) pos = pr.position; } catch (e) {} }
-        return Object.assign({}, p, { __pos: pos });
-    });
-    if (!players.some(p => _bxiGroups(p.__pos).length)) { box.innerHTML = ''; return; }
-    const results = {};
-    Object.keys(BXI_FORMS).forEach(f => { results[f] = buildBestXI(players, f); });
-    const best = Object.keys(results).sort((a, b) => (results[b].filled - results[a].filled) || (results[b].total - results[a].total))[0];
-    const f = (form && results[form]) ? form : best;
-    box.innerHTML = _bxiHTML(results[f], f, best);
+    const draw = (players) => {
+        if (!players.some(p => _bxiGroups(p.__pos).length)) return false;
+        const { results, best } = _bxiCompute(players);
+        const f = (form && results[form]) ? form : best;
+        box.innerHTML = _bxiHTML(results[f], f, best);
+        return true;
+    };
+    // draw straight away from the positions already on the stats rows; only if some are missing, fetch profiles and redraw
+    const first = _bxiPlayers();
+    const drew = draw(first);
+    const missing = first.some(p => !_bxiGroups(p.__pos).length);
+    if ((missing || !drew) && !playerProfilesCache) {
+        loadPlayerProfiles().then(() => { if (document.getElementById('teamBestXI') === box) { if (!draw(_bxiPlayers()) && !drew) box.innerHTML = ''; } }).catch(() => {});
+    }
 }
 
 function showTeamLeaderboard(type){
@@ -4833,7 +4879,7 @@ async function viewPlayer(playerKeyOrName) {
         const wb = await Promise.race([__wikiBio(playerData.name), new Promise(r => setTimeout(() => r(null), 4000))]);
         if (wb) {
             if (wb.dob) dob = wb.dob;
-            if (wb.heightCm) height = (/m\b/.test(height) && !/cm/.test(height) ? (wb.heightCm / 100).toFixed(2) + ' m' : wb.heightCm + ' cm');
+            if (wb.heightCm) height = wb.heightCm + ' cm';
             if (wb.nationality) nationality = wb.nationality;
         }
     } catch (e) {}
@@ -4874,7 +4920,7 @@ async function viewPlayer(playerKeyOrName) {
 
     // Always show player info card with available data
     const infoItems = [
-        { value: height || '-',      label: 'Height'         },
+        { value: formatHeight(height) || '-', label: 'Height' },
         { value: foot || '-',         label: 'Preferred foot' },
         { value: nationality || '-', label: 'Country' },
         { value: mvStr || '-',        label: 'Transfer value' },
@@ -5172,6 +5218,18 @@ async function viewPlayer(playerKeyOrName) {
         console.error('Error rendering player page:', error);
         content.innerHTML = `<div class="text-center text-red-500 py-8">Error loading player: ${error.message}</div>`;
     }
+}
+
+// Any height ("185 cm", "1.85 m", "185", 6'1) -> 6'1"
+function formatHeight(raw) {
+    if (!raw) return '';
+    const s = String(raw).trim();
+    if (/^\d\s*'\s*\d{1,2}/.test(s)) return s.replace(/\s+/g, '').replace(/"$/, '') + '"';
+    const n = parseFloat(s.replace(',', '.').replace(/[^0-9.]/g, ''));
+    if (isNaN(n) || n <= 0) return s;
+    const cm = (/cm/i.test(s) || n > 3) ? n : n * 100;
+    const totalIn = Math.round(cm / 2.54);
+    return `${Math.floor(totalIn / 12)}'${totalIn % 12}"`;
 }
 
 function formatDOB(dob) {
