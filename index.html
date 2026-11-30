@@ -1160,35 +1160,81 @@ function getPlayerPhotoUrl(playerName, teamName) {
     return 'wikiphoto://' + encodeURIComponent(playerName);
 }
 
-/* ---- Free online headshot fallback (Wikipedia lead image), cached in localStorage ---- */
-const __wkCache = (() => { try { return JSON.parse(localStorage.getItem('wkph_v1') || '{}'); } catch (e) { return {}; } })();
+/* ---- Free online fallback: Wikipedia search (photo) + Wikidata (bio), cached in localStorage ---- */
+function __wkLoad(k) { try { return JSON.parse(localStorage.getItem(k) || '{}'); } catch (e) { return {}; } }
+function __wkStore(k, o) { try { localStorage.setItem(k, JSON.stringify(o)); } catch (e) {} }
+const __wkFind = __wkLoad('wkf_v2');      // name -> { thumb, qid, title } | { none:1 }
+const __wkBio = __wkLoad('wkb_v2');       // name -> { dob, heightCm, nationality } | { none:1 }
 const __wkPending = new Map();
-function __wkSave() { try { localStorage.setItem('wkph_v1', JSON.stringify(__wkCache)); } catch (e) {} }
-async function __wikiPhoto(name) {
-    name = String(name || '').trim();
-    if (!name) return '';
-    if (name in __wkCache) return __wkCache[name];
-    if (__wkPending.has(name)) return __wkPending.get(name);
-    const p = (async () => {
-        const titles = [name, name + ' (footballer)', name + ' (soccer)'];
-        for (const t of titles) {
-            try {
-                const r = await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(t.replace(/ /g, '_')) + '?redirect=true');
-                if (!r.ok) continue;
-                const j = await r.json();
-                if (j.type === 'disambiguation') continue;
-                const blurb = ((j.description || '') + ' ' + (j.extract || '').slice(0, 200)).toLowerCase();
-                if (!/football|soccer/.test(blurb)) continue;
-                const src = j.thumbnail && j.thumbnail.source;
-                if (src) { __wkCache[name] = src; __wkSave(); return src; }
-            } catch (e) { return ''; }   // network problem: don't cache a miss
-        }
-        __wkCache[name] = ''; __wkSave();
-        return '';
-    })();
-    __wkPending.set(name, p);
-    p.finally(() => __wkPending.delete(name));
+const __wkNorm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+function __wkOnce(key, fn) {
+    if (__wkPending.has(key)) return __wkPending.get(key);
+    const p = fn().finally(() => __wkPending.delete(key));
+    __wkPending.set(key, p);
     return p;
+}
+// Search Wikipedia for "<name> footballer" and take the first result that is a footballer with the right name
+async function __wikiFind(name) {
+    name = String(name || '').trim();
+    if (!name) return null;
+    if (__wkFind[name]) return __wkFind[name].none ? null : __wkFind[name];
+    return __wkOnce('f:' + name, async () => {
+        try {
+            const q = encodeURIComponent(name + ' footballer');
+            const r = await fetch('https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=5&gsrsearch=' + q +
+                '&prop=pageimages%7Cdescription%7Cpageprops&piprop=thumbnail&pithumbsize=400&ppprop=wikibase_item');
+            if (!r.ok) return null;
+            const j = await r.json();
+            const pages = Object.values((j.query && j.query.pages) || {}).sort((a, b) => a.index - b.index);
+            const toks = __wkNorm(name).split(' ').filter(Boolean);
+            const last = toks[toks.length - 1];
+            const hit = pages.find(pg => {
+                const t = __wkNorm(pg.title);
+                const nameOk = toks.length === 1 ? t.includes(last) : (t.includes(last) && toks.filter(x => t.includes(x)).length >= Math.min(2, toks.length));
+                return nameOk && /football|soccer/i.test(pg.description || '');
+            });
+            const res = hit ? { thumb: (hit.thumbnail && hit.thumbnail.source) || '', qid: (hit.pageprops && hit.pageprops.wikibase_item) || '', title: hit.title } : { none: 1 };
+            __wkFind[name] = res; __wkStore('wkf_v2', __wkFind);
+            return res.none ? null : res;
+        } catch (e) { return null; }     // network problem: don't cache a miss
+    });
+}
+async function __wikiPhoto(name) {
+    const f = await __wikiFind(name);
+    return (f && f.thumb) || '';
+}
+// Bio from Wikidata: date of birth, height, nationality (country played for, else citizenship)
+async function __wikiBio(name) {
+    name = String(name || '').trim();
+    if (__wkBio[name]) return __wkBio[name].none ? null : __wkBio[name];
+    const f = await __wikiFind(name);
+    if (!f || !f.qid) return null;
+    return __wkOnce('b:' + name, async () => {
+        try {
+            const r = await fetch('https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&origin=*&props=claims&ids=' + f.qid);
+            const j = await r.json();
+            const c = (j.entities && j.entities[f.qid] && j.entities[f.qid].claims) || {};
+            const val = (pid) => { const a = (c[pid] || []).filter(x => x.rank !== 'deprecated'); const pref = a.find(x => x.rank === 'preferred') || a[0]; return pref && pref.mainsnak && pref.mainsnak.datavalue ? pref.mainsnak.datavalue.value : null; };
+            const out = {};
+            const t = val('P569');
+            if (t && t.time && t.precision >= 11) { const m = t.time.match(/^\+?(\d{4})-(\d{2})-(\d{2})/); if (m) out.dob = `${m[1]}/${m[2]}/${m[3]}`; }
+            const h = val('P2048');
+            if (h && h.amount) {
+                const a = parseFloat(h.amount), u = String(h.unit || '');
+                out.heightCm = u.endsWith('Q11573') ? Math.round(a * 100) : u.endsWith('Q174728') ? Math.round(a) : null;
+            }
+            const natId = (val('P1532') || val('P27') || {}).id;
+            if (natId) {
+                const lr = await fetch('https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&origin=*&props=labels&languages=en&ids=' + natId);
+                const lj = await lr.json();
+                const lab = lj.entities && lj.entities[natId] && lj.entities[natId].labels && lj.entities[natId].labels.en;
+                if (lab) out.nationality = lab.value;
+            }
+            const res = (out.dob || out.heightCm || out.nationality) ? out : { none: 1 };
+            __wkBio[name] = res; __wkStore('wkb_v2', __wkBio);
+            return res.none ? null : res;
+        } catch (e) { return null; }
+    });
 }
 // A local photo that 404s, or a player with no local photo, tries Wikipedia once; only then fall back to initials
 window.addEventListener('error', async (e) => {
@@ -1198,9 +1244,7 @@ window.addEventListener('error', async (e) => {
     let name = '';
     if (src.startsWith('wikiphoto://')) name = decodeURIComponent(src.slice(12));
     else if (src.startsWith('player-images/')) name = img.alt || '';
-    if (!name || name === 'Player') {
-        if (!src.startsWith('wikiphoto://')) return;
-    }
+    if (!name || name === 'Player') return;
     img.dataset.wk = '1';
     e.stopImmediatePropagation();
     const url = await __wikiPhoto(name);
@@ -4045,114 +4089,148 @@ function renderTeamStatsTable(sortKey) {
         </div>`;
 }
 
-/* ===================== TEAM BEST XI (stats only) ===================== */
+/* ===================== TEAM BEST XI (stats only, strict positions) ===================== */
 const BXI_FORMS = {
     '4-3-3':   ['GK','LB','CB','CB','RB','CM','CM','CM','LW','ST','RW'],
     '4-4-2':   ['GK','LB','CB','CB','RB','LM','CM','CM','RM','ST','ST'],
     '4-2-3-1': ['GK','LB','CB','CB','RB','CM','CM','LW','CAM','RW','ST']
 };
-// pitch layout (top = attack): rows of slot indices per formation
+// rows from attack (top) to goal (bottom): slot indices
 const BXI_LAYOUT = {
     '4-3-3':   [[8,9,10],[5,6,7],[1,2,3,4],[0]],
     '4-4-2':   [[9,10],[5,6,7,8],[1,2,3,4],[0]],
     '4-2-3-1': [[10],[7,8,9],[5,6],[1,2,3,4],[0]]
 };
-function _bxiGroup(pos) {
-    pos = String(pos || '').toUpperCase().trim();
-    if (['GK','G'].includes(pos)) return 'gk';
-    if (['LB','LWB'].includes(pos)) return 'lb';
-    if (['RB','RWB'].includes(pos)) return 'rb';
-    if (['CB','DF','D','SW'].includes(pos)) return 'cb';
-    if (['CDM','DM','CM','MF','M'].includes(pos)) return 'mid';
-    if (['CAM','AM'].includes(pos)) return 'cam';
-    if (['LM','LW'].includes(pos)) return 'lw';
-    if (['RM','RW'].includes(pos)) return 'rw';
-    if (['ST','CF','FW','SS','F'].includes(pos)) return 'st';
-    return '';
-}
-// how well a player group fits a slot (1 = natural)
-const BXI_FIT = {
-    GK:  { gk: 1 },
-    LB:  { lb: 1, rb: .85, cb: .8 },
-    RB:  { rb: 1, lb: .85, cb: .8 },
-    CB:  { cb: 1, lb: .75, rb: .75, mid: .7 },
-    CM:  { mid: 1, cam: .92, cb: .6 },
-    CAM: { cam: 1, mid: .92, lw: .85, rw: .85, st: .8 },
-    LM:  { lw: 1, rw: .9, cam: .85, mid: .75 },
-    LW:  { lw: 1, rw: .9, cam: .85, st: .75 },
-    RM:  { rw: 1, lw: .9, cam: .85, mid: .75 },
-    RW:  { rw: 1, lw: .9, cam: .85, st: .75 },
-    ST:  { st: 1, cam: .85, lw: .8, rw: .8 }
+const BXI_X = { // horizontal order per row so LB is left, RB right etc.
+    '4-3-3':   [[8,9,10],[5,6,7],[1,2,3,4],[0]],
+    '4-4-2':   [[9,10],[8,5,6,7],[1,2,3,4],[0]],
+    '4-2-3-1': [[10],[7,8,9],[5,6],[1,2,3,4],[0]]
 };
+// Parse any position text ("CM", "Left Winger", "ST/LW", "Defender") into ordered position groups
+function _bxiGroups(pos) {
+    const out = [];
+    const add = g => { if (g && !out.includes(g)) out.push(g); };
+    String(pos || '').split(/[,;\/|]+/).forEach(raw => {
+        const s = raw.trim().toLowerCase();
+        if (!s) return;
+        if (/^(gk|g)$|goalkeeper|keeper/.test(s)) return add('gk');
+        if (/^(lb|lwb)$|left.?(wing.?)?back/.test(s)) return add('lb');
+        if (/^(rb|rwb)$|right.?(wing.?)?back/.test(s)) return add('rb');
+        if (/^(cb|sw|df|d)$|centre.?back|center.?back|defender|sweeper/.test(s)) return add('cb');
+        if (/^(cam|am)$|attacking.?mid/.test(s)) return add('cam');
+        if (/^(lm|lw)$|left.?(wing|mid)/.test(s)) return add('lw');
+        if (/^(rm|rw)$|right.?(wing|mid)/.test(s)) return add('rw');
+        if (/^(cdm|dm|cm|mf|m)$|midfield|defensive.?mid|central.?mid/.test(s)) return add('mid');
+        if (/^(st|cf|fw|ss|f)$|striker|forward|attacker|centre.?forward|second/.test(s)) return add('st');
+    });
+    return out;
+}
+// slot -> groups that are natural for it, and groups allowed only as a flagged out-of-position fallback
+const BXI_NATURAL = { GK:['gk'], LB:['lb'], RB:['rb'], CB:['cb'], CM:['mid'], CAM:['cam'], LM:['lw'], LW:['lw'], RM:['rw'], RW:['rw'], ST:['st'] };
+const BXI_FALLBACK = { GK:[], LB:['rb','cb'], RB:['lb','cb'], CB:['lb','rb'], CM:['cam'], CAM:['mid','lw','rw'], LM:['rw','cam'], LW:['rw','cam','st'], RM:['lw','cam'], RW:['lw','cam','st'], ST:['cam','lw','rw'] };
+const BXI_SLOT_LABEL = { GK:'GK', LB:'LB', CB:'CB', RB:'RB', CM:'CM', CAM:'CAM', LM:'LM', RM:'RM', LW:'LW', RW:'RW', ST:'ST' };
+const BXI_GROUP_COLOR = { GK:'#fbbf24', def:'#38bdf8', mid:'#00ff85', att:'#f87171' };
+function _bxiSlotColor(slot) { return slot === 'GK' ? BXI_GROUP_COLOR.GK : ['LB','CB','RB'].includes(slot) ? BXI_GROUP_COLOR.def : ['CM','CAM'].includes(slot) ? BXI_GROUP_COLOR.mid : BXI_GROUP_COLOR.att; }
 function _bxiScore(p, g, maxGP) {
     const n = v => Number(v) || 0;
     const gp = n(p.matches);
     if (gp < 1) return 0;
     const rt = n(p.avgRating) || 6.3;
     const per = (n(p.goals) + n(p.assists)) / gp;
-    let s = (rt - 5.5) * 12;                       // rating drives everything
+    let s = (rt - 5.5) * 12;
     if (g === 'gk') s += (n(p.cleanSheets) / gp) * 18;
-    else if (g === 'cb' || g === 'lb' || g === 'rb') s += (n(p.cleanSheets) / gp) * 8 + per * 14 + n(p.goals) * 0.5;
+    else if (['cb', 'lb', 'rb'].includes(g)) s += (n(p.cleanSheets) / gp) * 8 + per * 14 + n(p.goals) * 0.5;
     else if (g === 'mid') s += per * 16 + n(p.goals) * 0.6 + n(p.assists) * 0.5;
     else s += n(p.goals) * 0.9 + n(p.assists) * 0.7 + per * 14;
     s -= n(p.redCards) * 1.5 + n(p.yellowCards) * 0.1;
-    // availability: players with few games count for less
     s *= Math.min(1, 0.45 + 0.55 * (gp / Math.max(1, maxGP * 0.6)));
     return s;
 }
 function buildBestXI(players, form) {
     const slots = BXI_FORMS[form];
     const maxGP = Math.max(1, ...players.map(p => Number(p.matches) || 0));
-    const pool = players.map(p => { const g = _bxiGroup(p.__pos); return g ? { p, g, base: _bxiScore(p, g, maxGP) } : null; }).filter(Boolean);
+    const pool = players.map(p => { const gs = _bxiGroups(p.__pos); return gs.length ? { p, gs, base: _bxiScore(p, gs[0], maxGP) } : null; }).filter(Boolean);
     const used = new Set();
-    const out = new Array(slots.length).fill(null);
-    // fill scarce slots first
-    const order = slots.map((s, i) => i).sort((a, b) => {
-        const rank = s => ({ GK: 0, ST: 1, CB: 2, LB: 3, RB: 3, CAM: 4, LW: 5, RW: 5, LM: 5, RM: 5, CM: 6 })[s];
-        return rank(slots[a]) - rank(slots[b]);
-    });
+    const out = new Array(slots.length).fill(null), oop = new Array(slots.length).fill(false);
+    const rank = s => ({ GK: 0, ST: 1, CB: 2, LB: 3, RB: 3, CAM: 4, LW: 5, RW: 5, LM: 5, RM: 5, CM: 6 })[s];
+    const order = slots.map((s, i) => i).sort((a, b) => rank(slots[a]) - rank(slots[b]));
     let total = 0;
+    // pass 1: natural position only (primary listed position first, other listed positions slightly lower)
     order.forEach(i => {
-        const fit = BXI_FIT[slots[i]];
+        const nat = BXI_NATURAL[slots[i]];
         let best = null, bs = -1e9;
         pool.forEach(c => {
-            if (used.has(c.p) || !fit[c.g]) return;
-            const sc = c.base * fit[c.g] + (fit[c.g] === 1 ? 2 : 0);
+            if (used.has(c.p)) return;
+            const idx = c.gs.findIndex(g => nat.includes(g));
+            if (idx < 0) return;
+            const sc = c.base * (idx === 0 ? 1 : 0.96);
             if (sc > bs) { bs = sc; best = c; }
         });
-        if (best) { used.add(best.p); out[i] = best.p; total += Math.max(0, best.base * fit[best.g]); }
+        if (best) { used.add(best.p); out[i] = best.p; total += Math.max(0, bs); }
     });
-    return { slots, xi: out, total, filled: out.filter(Boolean).length };
+    // pass 2: only fill still-empty slots with a nearby position, flagged out of position
+    order.forEach(i => {
+        if (out[i]) return;
+        const fb = BXI_FALLBACK[slots[i]];
+        let best = null, bs = -1e9;
+        pool.forEach(c => {
+            if (used.has(c.p)) return;
+            const idx = c.gs.findIndex(g => fb.includes(g));
+            if (idx < 0) return;
+            const sc = c.base * 0.85;
+            if (sc > bs) { bs = sc; best = c; }
+        });
+        if (best) { used.add(best.p); out[i] = best.p; oop[i] = true; total += Math.max(0, bs); }
+    });
+    return { slots, xi: out, oop, total, filled: out.filter(Boolean).length };
 }
-function _bxiPhoto(p, size) {
+function _bxiPhoto(p, size, ring) {
     let url = '', ini = '';
     try { url = getPlayerPhotoUrl(p.name, p.team) || ''; } catch (e) {}
     try { ini = getInitials(p.name); } catch (e) { ini = String(p.name).slice(0, 2); }
-    return `<div style="position:relative;width:${size}px;height:${size}px;border-radius:50%;background:#1a1a1a;border:2px solid #2f6b4a;overflow:hidden;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:${Math.round(size / 3)}px;color:#555;">${ini}${url ? `<img src="${url}" alt="${String(p.name).replace(/"/g,'')}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" onerror="this.remove()">` : ''}</div>`;
+    return `<div style="position:relative;width:${size}px;height:${size}px;border-radius:50%;background:#14201a;border:2.5px solid ${ring};overflow:hidden;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:${Math.round(size / 3)}px;color:#6b8577;box-shadow:0 3px 10px rgba(0,0,0,.45);">${ini}${url ? `<img src="${url}" alt="${String(p.name).replace(/"/g, '')}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" onerror="this.remove()">` : ''}</div>`;
 }
-function _bxiHTML(res, form, current) {
+function _bxiPitchLines() {
+    return `<svg viewBox="0 0 100 140" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;" fill="none" stroke="rgba(255,255,255,.22)" stroke-width=".5">
+        <rect x="3" y="3" width="94" height="134"/><line x1="3" y1="70" x2="97" y2="70"/><circle cx="50" cy="70" r="10"/>
+        <rect x="24" y="3" width="52" height="20"/><rect x="38" y="3" width="24" height="8"/>
+        <rect x="24" y="117" width="52" height="20"/><rect x="38" y="129" width="24" height="8"/></svg>`;
+}
+function _bxiHTML(res, form, best) {
     const shortName = n => { const t = String(n).split(' '); return t.length > 1 ? t.slice(1).join(' ') : n; };
-    const tabs = Object.keys(BXI_FORMS).map(f => `<button onclick="renderTeamBestXI('${f}')" style="padding:6px 14px;border-radius:99px;font-size:11px;font-weight:900;border:1px solid ${f === form ? '#00ff85' : '#2a2a2a'};background:${f === form ? '#00ff85' : '#1a1a1a'};color:${f === form ? '#000' : '#bbb'};cursor:pointer;">${f.replace(/-/g, '')}${current.best === f ? ' ★' : ''}</button>`).join('');
-    const stripes = 'repeating-linear-gradient(180deg,#0c2a1a 0,#0c2a1a 36px,#0e2f1e 36px,#0e2f1e 72px)';
-    const rows = BXI_LAYOUT[form].map(row => `<div style="display:flex;justify-content:space-around;margin-bottom:18px;">${row.map(i => {
-        const p = res.xi[i];
-        if (!p) return `<div style="width:76px;text-align:center;"><div style="width:44px;height:44px;border-radius:50%;border:1.5px dashed #3d6b52;margin:0 auto;"></div><div style="font-size:9px;color:#4d7a62;margin-top:4px;">${res.slots[i]}</div></div>`;
-        const stat = res.slots[i] === 'GK' || ['LB','CB','RB'].includes(res.slots[i])
-            ? `${p.cleanSheets || 0} CS · ${p.avgRating ? _fmtRating(p.avgRating) : '-'}`
-            : `${p.goals || 0} G · ${p.assists || 0} A`;
-        return `<div style="width:76px;text-align:center;cursor:pointer;" onclick="viewPlayer('${_jsEscapeSingle(p.key)}')">
-            <div style="display:inline-block;position:relative;">${_bxiPhoto(p, 44)}${p.avgRating ? `<div style="position:absolute;right:-10px;bottom:-3px;background:#000;border:1px solid #333;border-radius:4px;padding:0 4px;font-size:9px;font-weight:900;color:#00ff85;line-height:14px;">${_fmtRating(p.avgRating)}</div>` : ''}</div>
-            <div style="font-size:10px;font-weight:700;margin-top:5px;line-height:1.1;">${shortName(p.name)}</div>
-            <div style="font-size:9px;color:#7c8a82;">${stat}</div></div>`;
+    const tabs = Object.keys(BXI_FORMS).map(f => `<button onclick="renderTeamBestXI('${f}')" style="padding:7px 16px;border-radius:8px;font-size:11px;font-weight:900;letter-spacing:.03em;border:0;background:${f === form ? '#00ff85' : 'transparent'};color:${f === form ? '#000' : '#999'};cursor:pointer;">${f.replace(/-/g, '-')}${best === f ? ' ★' : ''}</button>`).join('');
+    const xi = res.xi.filter(Boolean);
+    const sum = k => xi.reduce((a, p) => a + (Number(p[k]) || 0), 0);
+    const rated = xi.filter(p => Number(p.avgRating) > 0);
+    const avg = rated.length ? (rated.reduce((a, p) => a + Number(p.avgRating), 0) / rated.length) : 0;
+    const rows = BXI_X[form].map(row => `<div style="display:flex;justify-content:space-around;align-items:flex-start;position:relative;">${row.map(i => {
+        const slot = res.slots[i], p = res.xi[i], col = _bxiSlotColor(slot);
+        if (!p) return `<div style="width:25%;text-align:center;"><div style="width:46px;height:46px;border-radius:50%;border:1.5px dashed ${col};opacity:.5;margin:0 auto;"></div><div style="font-size:9px;font-weight:800;color:${col};opacity:.7;margin-top:4px;">${slot}</div></div>`;
+        const def = ['GK', 'LB', 'CB', 'RB'].includes(slot);
+        const stat = def ? `${p.cleanSheets || 0} CS · ${p.matches || 0} GP` : `${p.goals || 0} G · ${p.assists || 0} A`;
+        return `<div style="width:25%;min-width:0;text-align:center;cursor:pointer;" onclick="viewPlayer('${_jsEscapeSingle(p.key)}')">
+            <div style="display:inline-block;position:relative;">${_bxiPhoto(p, 48, col)}
+                ${p.avgRating ? `<div style="position:absolute;right:-12px;top:-4px;background:#0a0a0a;border:1px solid ${col};border-radius:6px;padding:0 5px;font-size:9px;font-weight:900;color:${col};line-height:15px;">${_fmtRating(p.avgRating)}</div>` : ''}
+                <div style="position:absolute;left:50%;bottom:-8px;transform:translateX(-50%);background:${col};color:#000;border-radius:5px;padding:0 6px;font-size:8px;font-weight:900;line-height:13px;letter-spacing:.04em;">${BXI_SLOT_LABEL[slot]}</div>
+            </div>
+            <div style="margin-top:12px;font-size:11px;font-weight:800;line-height:1.1;text-shadow:0 1px 3px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 2px;">${shortName(p.name)}</div>
+            <div style="font-size:9px;color:#a7c4b4;margin-top:1px;">${stat}</div>
+            ${res.oop[i] ? '<div style="display:inline-block;margin-top:2px;font-size:8px;font-weight:800;color:#fbbf24;border:1px solid #7c5a10;border-radius:4px;padding:0 4px;">OUT OF POS</div>' : ''}
+        </div>`;
     }).join('')}</div>`).join('');
-    return `<div class="stat-card">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-            <div class="text-[10px] font-black text-zinc-500 uppercase">Suggested Best XI <span class="normal-case text-zinc-600">(from stats only)</span></div>
-            <div style="display:flex;gap:6px;">${tabs}</div>
+    const pill = (v, l) => `<div style="flex:1;text-align:center;padding:10px 4px;"><div style="font-size:18px;font-weight:900;">${v}</div><div style="font-size:9px;font-weight:800;color:#777;text-transform:uppercase;letter-spacing:.06em;">${l}</div></div>`;
+    return `<div class="stat-card" style="padding:0;overflow:hidden;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:14px 16px;">
+            <div><div style="font-size:13px;font-weight:900;">Suggested Best XI</div><div style="font-size:10px;color:#666;margin-top:2px;">Built from this season's stats, players kept in their listed positions</div></div>
+            <div style="display:flex;gap:2px;background:#161616;border:1px solid #262626;border-radius:10px;padding:3px;">${tabs}</div>
         </div>
-        <div style="position:relative;background:${stripes};border:1px solid #1b4a30;border-radius:8px;padding:16px 4px 0;">
-            <div style="position:absolute;left:0;right:0;top:50%;border-top:1px solid rgba(255,255,255,.1);pointer-events:none;"></div>${rows}</div>
-        <div class="text-[10px] text-zinc-600 mt-2">Ranked by rating, goal contributions, clean sheets (defenders and keepers) and games played. ★ = best fit for this squad.</div>
+        <div style="position:relative;margin:0 12px;border-radius:12px;overflow:hidden;background:repeating-linear-gradient(0deg,#0d3320 0,#0d3320 44px,#0f3a24 44px,#0f3a24 88px);border:1px solid #1d5a3a;padding:26px 6px 22px;display:flex;flex-direction:column;justify-content:space-between;gap:20px;min-height:${res.slots.length > 0 ? 520 : 400}px;">
+            ${_bxiPitchLines()}
+            ${rows}
+        </div>
+        <div style="display:flex;border-top:1px solid #1a1a1a;margin-top:14px;">
+            ${pill(avg ? avg.toFixed(2) : '-', 'Avg rating')}${pill(sum('goals'), 'Goals')}${pill(sum('assists'), 'Assists')}${pill(sum('cleanSheets'), 'Clean sheets')}
+        </div>
     </div>`;
 }
 async function renderTeamBestXI(form) {
@@ -4160,16 +4238,16 @@ async function renderTeamBestXI(form) {
     if (!box) return;
     try { await loadPlayerProfiles(); } catch (e) {}
     const players = (currentTeamPlayersList || []).filter(p => p && p.name).map(p => {
-        let pos = p.position, pr = null;
-        if (!_bxiGroup(pos)) { try { pr = getPlayerProfile(p.name); } catch (e) {} if (pr && pr.position) pos = pr.position; }
+        let pos = p.position;
+        if (!_bxiGroups(pos).length) { try { const pr = getPlayerProfile(p.name); if (pr && pr.position) pos = pr.position; } catch (e) {} }
         return Object.assign({}, p, { __pos: pos });
     });
+    if (!players.some(p => _bxiGroups(p.__pos).length)) { box.innerHTML = ''; return; }
     const results = {};
     Object.keys(BXI_FORMS).forEach(f => { results[f] = buildBestXI(players, f); });
-    let best = Object.keys(results).sort((a, b) => results[b].total - results[a].total)[0];
+    const best = Object.keys(results).sort((a, b) => (results[b].filled - results[a].filled) || (results[b].total - results[a].total))[0];
     const f = (form && results[form]) ? form : best;
-    if (!players.some(p => _bxiGroup(p.__pos))) { box.innerHTML = ''; return; }
-    box.innerHTML = _bxiHTML(results[f], f, { best });
+    box.innerHTML = _bxiHTML(results[f], f, best);
 }
 
 function showTeamLeaderboard(type){
@@ -4746,10 +4824,19 @@ async function viewPlayer(playerKeyOrName) {
     const isGK = _isGoalie(playerData);
     const profile = getPlayerProfile(playerData.name);
 
-    const nationality  = profile?.nationality || '';
-    const height       = profile?.height || '';
+    let nationality  = profile?.nationality || '';
+    let height       = profile?.height || '';
     const foot         = profile?.foot || '';
-    const dob          = profile?.dob || '';
+    let dob          = profile?.dob || '';
+    // Wikidata is more accurate than the sheet for DOB / height / country; wait briefly so the page never hangs
+    try {
+        const wb = await Promise.race([__wikiBio(playerData.name), new Promise(r => setTimeout(() => r(null), 4000))]);
+        if (wb) {
+            if (wb.dob) dob = wb.dob;
+            if (wb.heightCm) height = (/m\b/.test(height) && !/cm/.test(height) ? (wb.heightCm / 100).toFixed(2) + ' m' : wb.heightCm + ' cm');
+            if (wb.nationality) nationality = wb.nationality;
+        }
+    } catch (e) {}
     const mvGBP        = profile?.mvGBP || null;
     const mvStr        = formatMV(mvGBP);
     
