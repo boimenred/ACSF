@@ -1156,8 +1156,58 @@ function getPlayerPhotoUrl(playerName, teamName) {
         if (id) return getLocalPhotoById(id);
     }
 
-    return null;
+    // No local photo: sentinel URL, resolved from Wikipedia on demand by the image error handler below
+    return 'wikiphoto://' + encodeURIComponent(playerName);
 }
+
+/* ---- Free online headshot fallback (Wikipedia lead image), cached in localStorage ---- */
+const __wkCache = (() => { try { return JSON.parse(localStorage.getItem('wkph_v1') || '{}'); } catch (e) { return {}; } })();
+const __wkPending = new Map();
+function __wkSave() { try { localStorage.setItem('wkph_v1', JSON.stringify(__wkCache)); } catch (e) {} }
+async function __wikiPhoto(name) {
+    name = String(name || '').trim();
+    if (!name) return '';
+    if (name in __wkCache) return __wkCache[name];
+    if (__wkPending.has(name)) return __wkPending.get(name);
+    const p = (async () => {
+        const titles = [name, name + ' (footballer)', name + ' (soccer)'];
+        for (const t of titles) {
+            try {
+                const r = await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(t.replace(/ /g, '_')) + '?redirect=true');
+                if (!r.ok) continue;
+                const j = await r.json();
+                if (j.type === 'disambiguation') continue;
+                const blurb = ((j.description || '') + ' ' + (j.extract || '').slice(0, 200)).toLowerCase();
+                if (!/football|soccer/.test(blurb)) continue;
+                const src = j.thumbnail && j.thumbnail.source;
+                if (src) { __wkCache[name] = src; __wkSave(); return src; }
+            } catch (e) { return ''; }   // network problem: don't cache a miss
+        }
+        __wkCache[name] = ''; __wkSave();
+        return '';
+    })();
+    __wkPending.set(name, p);
+    p.finally(() => __wkPending.delete(name));
+    return p;
+}
+// A local photo that 404s, or a player with no local photo, tries Wikipedia once; only then fall back to initials
+window.addEventListener('error', async (e) => {
+    const img = e.target;
+    if (!img || img.tagName !== 'IMG' || img.dataset.wk) return;
+    const src = img.getAttribute('src') || '';
+    let name = '';
+    if (src.startsWith('wikiphoto://')) name = decodeURIComponent(src.slice(12));
+    else if (src.startsWith('player-images/')) name = img.alt || '';
+    if (!name || name === 'Player') {
+        if (!src.startsWith('wikiphoto://')) return;
+    }
+    img.dataset.wk = '1';
+    e.stopImmediatePropagation();
+    const url = await __wikiPhoto(name);
+    if (url) { img.style.objectPosition = 'center 15%'; img.src = url; }
+    else if (typeof img.onerror === 'function') img.onerror();
+    else img.remove();
+}, true);
 
 function getInitials(name) {
     const parts = (name || "").toString().trim().split(/\s+/).filter(Boolean);
@@ -4078,7 +4128,7 @@ function _bxiPhoto(p, size) {
     let url = '', ini = '';
     try { url = getPlayerPhotoUrl(p.name, p.team) || ''; } catch (e) {}
     try { ini = getInitials(p.name); } catch (e) { ini = String(p.name).slice(0, 2); }
-    return `<div style="position:relative;width:${size}px;height:${size}px;border-radius:50%;background:#1a1a1a;border:2px solid #2f6b4a;overflow:hidden;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:${Math.round(size / 3)}px;color:#555;">${ini}${url ? `<img src="${url}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" onerror="this.remove()">` : ''}</div>`;
+    return `<div style="position:relative;width:${size}px;height:${size}px;border-radius:50%;background:#1a1a1a;border:2px solid #2f6b4a;overflow:hidden;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:${Math.round(size / 3)}px;color:#555;">${ini}${url ? `<img src="${url}" alt="${String(p.name).replace(/"/g,'')}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" onerror="this.remove()">` : ''}</div>`;
 }
 function _bxiHTML(res, form, current) {
     const shortName = n => { const t = String(n).split(' '); return t.length > 1 ? t.slice(1).join(' ') : n; };
@@ -5957,7 +6007,7 @@ function makeSmallAvatar(name, team) {
     const url = getPlayerPhotoUrl(name, team);
     const initials = getInitials(name);
     if (url) {
-        return `<img src="${url}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" onerror="this.outerHTML='<span style=font-size:11px;font-weight:900;color:#666>${initials}</span>'">`;
+        return `<img src="${url}" alt="${String(name||'').replace(/"/g,'')}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" onerror="this.outerHTML='<span style=font-size:11px;font-weight:900;color:#666>${initials}</span>'">`;
     }
     return `<span style="font-size:11px;font-weight:900;color:#666;">${initials}</span>`;
 }
@@ -6825,7 +6875,7 @@ async function viewArticle(articleId) {
         try { url = (typeof getPlayerPhotoUrl === 'function') ? (getPlayerPhotoUrl(p.name, p.team) || '') : ''; } catch (e) { url = ''; }
         let ini = '';
         try { ini = (typeof getInitials === 'function') ? getInitials(p.name) : String(p.name).split(' ').map(x => x[0]).join('').slice(0, 2); } catch (e) { ini = ''; }
-        return `<div style="position:relative;width:${size}px;height:${size}px;border-radius:50%;background:#1a1a1a;border:2px solid ${ring || '#2a2a2a'};overflow:hidden;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:${Math.round(size / 3)}px;color:#555;">${esc(ini)}${url ? `<img src="${esc(url)}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" onerror="this.remove()">` : ''}</div>`;
+        return `<div style="position:relative;width:${size}px;height:${size}px;border-radius:50%;background:#1a1a1a;border:2px solid ${ring || '#2a2a2a'};overflow:hidden;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:${Math.round(size / 3)}px;color:#555;">${esc(ini)}${url ? `<img src="${esc(url)}" alt="${esc(p.name)}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" onerror="this.remove()">` : ''}</div>`;
     }
     function ovrColor(o) { return o >= 85 ? '#00ff85' : o >= 75 ? '#e4e4e7' : o >= 65 ? '#a1a1aa' : '#71717a'; }
     function lastName(n) { const p = String(n).split(' '); return p.length > 1 ? p.slice(1).join(' ') : n; }
