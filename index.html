@@ -2876,6 +2876,13 @@ function jumpToToday() {
     renderMatches();
 }
 
+// Finished matches open the lineup view
+function _mlClickAttr(m) {
+    if (!/\d+\s*[-\u2013:]\s*\d+/.test(String(m.score || ''))) return '';
+    const i = allMatches.indexOf(m);
+    return i < 0 ? '' : `onclick="openMatchLineup(${i})" style="cursor:pointer;"`;
+}
+
 function renderMatches() {
     const container = document.getElementById('league-list');
     const target = uniqueDates[dateIdx];
@@ -2931,7 +2938,7 @@ function renderMatches() {
                     return `
                     <div class="match-row">
                         <div class="team-box justify-end cursor-pointer hover:opacity-70" onclick="viewTeam('${_jsEscapeSingle(m.home)}', '${lg}')"><span class="team-name text-right">${m.home}</span><img src="${getLogo(m.home)}" class="team-logo"></div>
-                        <div class="match-info">
+                        <div class="match-info" ${_mlClickAttr(m)}>
                             <div class="match-score">${m.score === 'v' ? 'v' : m.score}</div>
                         </div>
                         <div class="team-box justify-start cursor-pointer hover:opacity-70" onclick="viewTeam('${_jsEscapeSingle(m.away)}', '${lg}')"><img src="${getLogo(m.away)}" class="team-logo"><span class="team-name">${m.away}</span></div>
@@ -4642,7 +4649,7 @@ function _matchRowClickable(m, highlightWinner = false) {
                 <span class="text-[11px] ${awayWin ? 'font-black text-white' : 'font-normal text-zinc-100'} cursor-pointer hover:text-[#00ff85]" onclick="viewTeam('${_jsEscapeSingle(m.away)}','${awayLg}')">${m.away}</span>
                 <img src="${getLogo(m.away)}" class="w-4 h-4 object-contain">
             </div>
-            <div class="font-mono text-[#00ff85] font-black text-[12px]">${m.score}</div>
+            <div class="font-mono text-[#00ff85] font-black text-[12px]" ${_mlClickAttr(m)}>${m.score}</div>
         </div>
     `;
 }
@@ -8104,6 +8111,187 @@ async function viewArticle(articleId) {
     };
 
     root.__kTest = { norm, resolve, suggest, parseQuestion, buildUniverse, KRILLION, TIERS, RANKS, rankFor: (s) => RANKS.find(r => s <= r.max).name };
+})();
+
+</script>
+<script>
+/* ===================== MATCH LINEUPS (ratings log + positions) ===================== */
+(function () {
+    const root = window;
+    const ROLE_RULES = [
+        [/goalkeeper|keeper|^gk$|^g$/, 'GK'],
+        [/left.?wing.?back|^lwb$/, 'LWB'], [/right.?wing.?back|^rwb$/, 'RWB'],
+        [/left.?back|^lb$/, 'LB'], [/right.?back|^rb$/, 'RB'],
+        [/centre.?back|center.?back|^cb$|^sw$|defender|^df$|^d$/, 'CB'],
+        [/defensive.?mid|^cdm$|^dm$/, 'DM'],
+        [/attacking.?mid|^cam$|^am$/, 'CAM'],
+        [/left.?mid|^lm$/, 'LM'], [/right.?mid|^rm$/, 'RM'],
+        [/left.?wing|left.?forward|^lw$|^lf$/, 'LW'], [/right.?wing|right.?forward|^rw$|^rf$/, 'RW'],
+        [/striker|centre.?forward|center.?forward|second.?striker|^st$|^cf$|^ss$|forward|^fw$|^f$/, 'ST'],
+        [/midfield|^cm$|^mf$|^m$/, 'CM']
+    ];
+    function roleOf(raw) {
+        const s = String(raw || '').split(/[,;\/|]/)[0].trim().toLowerCase();
+        if (!s) return '';
+        for (const [re, r] of ROLE_RULES) if (re.test(s)) return r;
+        return '';
+    }
+    // position from the player's season record / profile when the ratings log has none
+    function fallbackRole(name) {
+        try {
+            for (const lg of ['PREM', 'LALIGA', 'MLS', 'UCL', 'EUROPA', 'UECL']) {
+                const pool = (statsData[lg] && statsData[lg].players) || {};
+                const hit = Object.values(pool).find(p => _normMatch(p.name) === _normMatch(name) && p.position);
+                if (hit) { const r = roleOf(hit.position); if (r) return r; }
+            }
+            const pr = (typeof getPlayerProfile === 'function') ? getPlayerProfile(name) : null;
+            if (pr && pr.position) return roleOf(pr.position);
+        } catch (e) {}
+        return '';
+    }
+    const SIDE = { LB: 0, LWB: 0, LM: 0, LW: 0, CB: 1, DM: 1, CM: 1, CAM: 1, ST: 1, GK: 1, RB: 2, RWB: 2, RM: 2, RW: 2 };
+    const ordered = arr => arr.map((p, i) => ({ p, i })).sort((a, b) => (SIDE[a.p.role] - SIDE[b.p.role]) || (a.i - b.i)).map(x => x.p);
+
+    // Build the shape from the eleven roles: returns { formation, lines } with lines from goal to attack
+    function shapeOf(xi) {
+        const by = r => xi.filter(p => p.role === r);
+        const gk = by('GK');
+        const cbs = by('CB');
+        const wbs = xi.filter(p => p.role === 'LWB' || p.role === 'RWB');
+        const backThree = cbs.length === 3 && wbs.length >= 1 || (cbs.length === 3 && by('LB').length + by('RB').length === 0);
+        const back = xi.filter(p => ['CB', 'LB', 'RB'].includes(p.role) || (!backThree && (p.role === 'LWB' || p.role === 'RWB')));
+        const central = xi.filter(p => p.role === 'DM' || p.role === 'CM');
+        const cam = by('CAM');
+        const wideMid = xi.filter(p => p.role === 'LM' || p.role === 'RM' || (backThree && (p.role === 'LWB' || p.role === 'RWB')));
+        const wideFwd = xi.filter(p => p.role === 'LW' || p.role === 'RW');
+        const st = by('ST');
+        let midRow, camRow = [], attackRow;
+        if (cam.length) {
+            if (wideFwd.length >= 2 && st.length <= 1) { midRow = [...central, ...wideMid]; camRow = [...wideFwd, ...cam]; attackRow = st; }
+            else if (wideMid.length >= 2 && st.length <= 1) { midRow = central; camRow = [...wideMid, ...cam]; attackRow = [...wideFwd, ...st]; }
+            else { midRow = [...central, ...wideMid]; camRow = cam; attackRow = [...wideFwd, ...st]; }
+        } else { midRow = [...central, ...wideMid]; attackRow = [...wideFwd, ...st]; }
+        const lines = [ordered(gk), ordered(back), ordered(midRow), ordered(camRow), ordered(attackRow)].filter(l => l.length);
+        const formation = lines.slice(1).map(l => l.length).join('-');
+        return { formation, lines };
+    }
+
+    const cache = {};
+    function matchdayFor(m, teamKey) {
+        const lg = m.league;
+        if (lg === 'MLS' && typeof MATCHDAY_DATES !== 'undefined' && MATCHDAY_DATES[lg]) { const n = getMatchdayFromDate(lg, m.date); if (n) return n; }
+        const today = new Date(); today.setHours(0, 0, 0, 0);
+        const list = allMatches.filter(x => x.league === lg && new Date(x.date) <= today && (x.homeKey === teamKey || x.awayKey === teamKey)).sort((a, b) => new Date(a.date) - new Date(b.date));
+        const i = list.indexOf(m);
+        return i >= 0 ? i + 1 : null;
+    }
+    function ratingsRows(lg) {
+        if (cache[lg]) return cache[lg];
+        const src = STATS_URLS[lg];
+        if (!src || !src.ratingsLog) return Promise.resolve([]);
+        cache[lg] = new Promise(res => cachedParse(src.ratingsLog, { download: true, header: false, complete: r => res(r.data || []), error: () => res([]) }));
+        return cache[lg];
+    }
+    async function teamXI(m, teamName) {
+        const lg = m.league, config = TOTM_CONFIG[lg] || {};
+        const key = canonicalTeamName(teamName);
+        const md = matchdayFor(m, key);
+        if (!md) return null;
+        const label = Object.keys(config).find(l => parseInt((l.match(/\d+/) || [])[0], 10) === md);
+        if (!label) return null;
+        const rows = await ratingsRows(lg);
+        const { startRow, endRow } = config[label];
+        const seen = new Set();
+        const players = rows.slice(startRow - 1, endRow).map(r => ({
+            name: (r[0] || '').toString().trim(), pos: (r[1] || '').toString().trim(),
+            rating: parseFloat((r[2] || '').toString()), team: (r[3] || '').toString().trim()
+        })).filter(p => p.name && !isNaN(p.rating) && p.rating > 0 && canonicalTeamName(p.team) === key)
+          .filter(p => { const k = _normMatch(p.name); if (seen.has(k)) return false; seen.add(k); return true; });
+        if (players.length < 7) return null;
+        players.forEach(p => { p.role = roleOf(p.pos) || fallbackRole(p.name) || 'CM'; });
+        const xi = players.slice(0, 11), subs = players.slice(11);
+        const avg = xi.reduce((a, p) => a + p.rating, 0) / xi.length;
+        return { name: teamName, xi, subs, avg, ...shapeOf(xi) };
+    }
+
+    // ---------- UI ----------
+    const rc = r => r >= 7 ? '#22c55e' : r >= 6 ? '#f59e0b' : '#ef4444';
+    const short = n => { const t = String(n).split(' '); return t.length > 1 ? t.slice(1).join(' ') : n; };
+    function node(p, star) {
+        return `<div style="text-align:center;min-width:0;max-width:88px;cursor:pointer;" onclick="mlOpenPlayer('${_jsEscapeSingle(p.name)}')">
+            <div style="position:relative;display:inline-block;">${_bxiPhoto(p, 50, '#3b3b3b')}
+                <div style="position:absolute;right:-14px;top:-5px;background:${star ? '#2f7df6' : rc(p.rating)};color:${star ? '#fff' : '#0b0b0b'};border-radius:7px;padding:0 6px;font-size:11px;font-weight:900;line-height:17px;display:flex;align-items:center;gap:2px;">${p.rating.toFixed(1)}${star ? '★' : ''}</div>
+            </div>
+            <div style="margin-top:6px;font-size:11px;font-weight:700;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc2(short(p.name))}</div>
+        </div>`;
+    }
+    const esc2 = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    function pitchLines(horizontal) {
+        const c = 'rgba(255,255,255,.14)';
+        return horizontal
+            ? `<div style="position:absolute;left:50%;top:0;bottom:0;border-left:2px solid ${c};"></div><div style="position:absolute;left:50%;top:50%;width:120px;height:120px;border:2px solid ${c};border-radius:50%;transform:translate(-50%,-50%);"></div>
+               <div style="position:absolute;left:0;top:25%;bottom:25%;width:11%;border:2px solid ${c};border-left:0;"></div><div style="position:absolute;right:0;top:25%;bottom:25%;width:11%;border:2px solid ${c};border-right:0;"></div>`
+            : `<div style="position:absolute;top:50%;left:0;right:0;border-top:2px solid ${c};"></div><div style="position:absolute;left:50%;top:50%;width:110px;height:110px;border:2px solid ${c};border-radius:50%;transform:translate(-50%,-50%);"></div>
+               <div style="position:absolute;top:0;left:25%;right:25%;height:9%;border:2px solid ${c};border-top:0;"></div><div style="position:absolute;bottom:0;left:25%;right:25%;height:9%;border:2px solid ${c};border-bottom:0;"></div>`;
+    }
+    function render(m, home, away) {
+        const horizontal = window.innerWidth >= 900;
+        const all = [...(home ? home.xi : []), ...(away ? away.xi : [])];
+        const top = all.length ? Math.max(...all.map(p => p.rating)) : 0;
+        const isStar = p => p.rating === top;
+        const side = (t, which) => {
+            if (!t) return `<div style="flex:1;display:flex;align-items:center;justify-content:center;color:#666;font-size:12px;">No lineup data</div>`;
+            let lines = t.lines.map(l => l.slice());
+            if (horizontal) {
+                if (which === 'away') lines = lines.reverse().map(l => l.reverse());
+                return `<div style="flex:1;display:flex;">${lines.map(l => `<div style="flex:1;display:flex;flex-direction:column;justify-content:space-around;align-items:center;padding:8px 0;">${l.map(p => node(p, isStar(p))).join('')}</div>`).join('')}</div>`;
+            }
+            if (which === 'home') lines = lines.map(l => l.slice().reverse()); else lines = lines.reverse();
+            return `<div style="flex:1;display:flex;flex-direction:column;justify-content:space-around;">${lines.map(l => `<div style="display:flex;justify-content:space-around;align-items:flex-start;padding:10px 0;">${l.map(p => node(p, isStar(p))).join('')}</div>`).join('')}</div>`;
+        };
+        const hd = (t, name, right) => {
+            const badge = t ? `<span style="background:${rc(t.avg)};color:#0b0b0b;border-radius:8px;padding:2px 9px;font-size:12px;font-weight:900;">${t.avg.toFixed(1)}</span>` : '';
+            const f = t ? `<span style="font-weight:800;color:#bbb;font-size:13px;">${t.formation}</span>` : '';
+            const nm = `<span style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;"><img src="${getLogo(name)}" style="width:22px;height:22px;object-fit:contain;">${esc2(name)}</span>`;
+            return `<div style="display:flex;align-items:center;gap:12px;${right ? 'justify-content:flex-end;' : ''}">${right ? `${f}${nm}${badge}` : `${badge}${nm}${f}`}</div>`;
+        };
+        const subs = t => (t && t.subs.length) ? `<div style="flex:1;min-width:0;"><div style="font-size:10px;font-weight:800;color:#777;text-transform:uppercase;margin-bottom:6px;">${esc2(t.name)} subs</div>${t.subs.map(p => `<div style="display:flex;justify-content:space-between;font-size:12px;padding:4px 0;border-bottom:1px solid #1d1d1d;"><span>${esc2(p.name)}</span><b style="color:${rc(p.rating)};">${p.rating.toFixed(1)}</b></div>`).join('')}</div>` : '';
+        const subHtml = (home && home.subs.length) || (away && away.subs.length) ? `<div style="display:flex;gap:24px;margin-top:14px;">${subs(home)}${subs(away)}</div>` : '';
+        const d = new Date(m.date);
+        const ds = isNaN(d) ? '' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        return `<div style="max-width:${horizontal ? 1000 : 560}px;margin:0 auto;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                <div style="font-size:12px;color:#888;font-weight:700;">${ds}${m.comp ? ' · ' + esc2(m.comp) : ''}</div>
+                <button onclick="closeMatchLineup()" style="background:#1d1d1d;border:1px solid #2a2a2a;color:#ddd;border-radius:8px;padding:6px 14px;font-weight:800;font-size:12px;cursor:pointer;">Close</button>
+            </div>
+            <div style="display:flex;justify-content:center;align-items:center;gap:18px;font-weight:900;font-size:28px;margin-bottom:14px;"><span style="font-size:14px;font-weight:800;">${esc2(m.home)}</span>${esc2(m.score)}<span style="font-size:14px;font-weight:800;">${esc2(m.away)}</span></div>
+            <div style="display:flex;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap;">${hd(home, m.home, false)}${hd(away, m.away, true)}</div>
+            <div style="position:relative;background:#242424;border:1px solid #333;border-radius:12px;overflow:hidden;display:flex;${horizontal ? 'flex-direction:row;height:640px;' : 'flex-direction:column;height:980px;'}">
+                ${pitchLines(horizontal)}${side(home, 'home')}${side(away, 'away')}
+            </div>${subHtml}</div>`;
+    }
+    root.openMatchLineup = async function (idx) {
+        const m = allMatches[idx]; if (!m) return;
+        let ov = document.getElementById('mlOverlay');
+        if (!ov) {
+            ov = document.createElement('div'); ov.id = 'mlOverlay';
+            ov.style.cssText = 'position:fixed;inset:0;z-index:500;background:#0a0a0a;overflow-y:auto;padding:16px;';
+            document.body.appendChild(ov);
+        }
+        ov.style.display = 'block'; document.body.style.overflow = 'hidden';
+        ov.innerHTML = '<div style="text-align:center;color:#666;padding:60px 0;">Loading lineups...</div>';
+        try { await Promise.all(['PREM', 'LALIGA', 'MLS', 'UCL', 'EUROPA', 'UECL'].map(l => loadStats(l))); } catch (e) {}
+        try { await loadPlayerProfiles(); } catch (e) {}
+        const [home, away] = await Promise.all([teamXI(m, m.home), teamXI(m, m.away)]);
+        if (!home && !away) {
+            ov.innerHTML = `<div style="max-width:560px;margin:0 auto;text-align:center;padding:60px 0;"><div style="color:#888;margin-bottom:16px;">No lineup data for this match</div><button onclick="closeMatchLineup()" style="background:#1d1d1d;border:1px solid #2a2a2a;color:#ddd;border-radius:8px;padding:8px 18px;font-weight:800;cursor:pointer;">Close</button></div>`;
+            return;
+        }
+        ov.innerHTML = render(m, home, away);
+    };
+    root.closeMatchLineup = function () { const ov = document.getElementById('mlOverlay'); if (ov) ov.style.display = 'none'; document.body.style.overflow = ''; };
+    root.mlOpenPlayer = function (name) { closeMatchLineup(); try { viewPlayer(name); } catch (e) {} };
+    root.__mlTest = { roleOf, shapeOf };
 })();
 
 </script>
