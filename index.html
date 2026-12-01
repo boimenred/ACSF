@@ -4139,7 +4139,8 @@ function renderTeamStatsTable(sortKey) {
 const BXI_FORMS = {
     '4-3-3':   ['GK','LB','CB','CB','RB','CM','CM','CM','LW','ST','RW'],
     '4-4-2':   ['GK','LB','CB','CB','RB','LM','CM','CM','RM','ST','ST'],
-    '4-2-3-1': ['GK','LB','CB','CB','RB','CM','CM','LW','CAM','RW','ST']
+    '4-2-3-1': ['GK','LB','CB','CB','RB','CM','CM','LW','CAM','RW','ST'],
+    '3-5-2':   ['GK','CB','CB','CB','LWB','CM','CM','CM','RWB','ST','ST']
 };
 // rows from attack (top) to goal (bottom): slot indices
 const BXI_LAYOUT = {
@@ -4149,7 +4150,8 @@ const BXI_LAYOUT = {
 };
 const BXI_X = { // horizontal order per row so LB is left, RB right etc.
     '4-3-3':   [[8,9,10],[5,6,7],[1,2,3,4],[0]],
-    '4-4-2':   [[9,10],[8,5,6,7],[1,2,3,4],[0]],
+    '4-4-2':   [[9,10],[5,6,7,8],[1,2,3,4],[0]],
+    '3-5-2':   [[9,10],[4,5,6,7,8],[1,2,3],[0]],
     '4-2-3-1': [[10],[7,8,9],[5,6],[1,2,3,4],[0]]
 };
 // Parse any position text ("CM", "Left Winger", "ST/LW", "Defender") into ordered position groups
@@ -4172,11 +4174,11 @@ function _bxiGroups(pos) {
     return out;
 }
 // slot -> groups that are natural for it, and groups allowed only as a flagged out-of-position fallback
-const BXI_NATURAL = { GK:['gk'], LB:['lb'], RB:['rb'], CB:['cb'], CM:['mid'], CAM:['cam'], LM:['lw'], LW:['lw'], RM:['rw'], RW:['rw'], ST:['st'] };
-const BXI_FALLBACK = { GK:[], LB:['rb','cb'], RB:['lb','cb'], CB:['lb','rb'], CM:['cam'], CAM:['mid','st'], LM:['rw','cam'], LW:['rw','cam'], RM:['lw','cam'], RW:['lw','cam'], ST:['cam','lw','rw'] };
-const BXI_SLOT_LABEL = { GK:'GK', LB:'LB', CB:'CB', RB:'RB', CM:'CM', CAM:'CAM', LM:'LM', RM:'RM', LW:'LW', RW:'RW', ST:'ST' };
+const BXI_NATURAL = { GK:['gk'], LWB:['lb'], RWB:['rb'], LB:['lb'], RB:['rb'], CB:['cb'], CM:['mid'], CAM:['cam'], LM:['lw'], LW:['lw'], RM:['rw'], RW:['rw'], ST:['st'] };
+const BXI_FALLBACK = { GK:[], LB:['rb','cb'], RB:['lb','cb'], LWB:['rb','lb','cb'], RWB:['lb','rb','cb'], CB:['lb','rb'], CM:['cam'], CAM:['mid','st'], LM:['rw','cam'], LW:['rw','cam'], RM:['lw','cam'], RW:['lw','cam'], ST:['cam','lw','rw'] };
+const BXI_SLOT_LABEL = { GK:'GK', LWB:'LWB', RWB:'RWB', LB:'LB', CB:'CB', RB:'RB', CM:'CM', CAM:'CAM', LM:'LM', RM:'RM', LW:'LW', RW:'RW', ST:'ST' };
 const BXI_GROUP_COLOR = { GK:'#fbbf24', def:'#38bdf8', mid:'#00ff85', att:'#f87171' };
-function _bxiSlotColor(slot) { return slot === 'GK' ? BXI_GROUP_COLOR.GK : ['LB','CB','RB'].includes(slot) ? BXI_GROUP_COLOR.def : ['CM','CAM'].includes(slot) ? BXI_GROUP_COLOR.mid : BXI_GROUP_COLOR.att; }
+function _bxiSlotColor(slot) { return slot === 'GK' ? BXI_GROUP_COLOR.GK : ['LB','CB','RB','LWB','RWB'].includes(slot) ? BXI_GROUP_COLOR.def : ['CM','CAM'].includes(slot) ? BXI_GROUP_COLOR.mid : BXI_GROUP_COLOR.att; }
 function _bxiScore(p, g, maxGP) {
     const n = v => Number(v) || 0;
     const gp = n(p.matches);
@@ -4237,10 +4239,10 @@ function _bxiHTML(res, form, best) {
     const avg = rated.length ? (rated.reduce((a, p) => a + Number(p.avgRating), 0) / rated.length) : 0;
     const rows = BXI_X[form].map(row => `<div style="display:flex;justify-content:space-around;align-items:flex-start;position:relative;">${row.map(i => {
         const slot = res.slots[i], p = res.xi[i], col = _bxiSlotColor(slot);
-        if (!p) return `<div style="width:25%;text-align:center;"><div style="width:46px;height:46px;border-radius:50%;border:1.5px dashed ${col};opacity:.5;margin:0 auto;"></div><div style="font-size:9px;font-weight:800;color:${col};opacity:.7;margin-top:4px;">${slot}</div></div>`;
-        const def = ['GK', 'LB', 'CB', 'RB'].includes(slot);
+        if (!p) return `<div style="flex:1;min-width:0;text-align:center;"><div style="width:46px;height:46px;border-radius:50%;border:1.5px dashed ${col};opacity:.5;margin:0 auto;"></div><div style="font-size:9px;font-weight:800;color:${col};opacity:.7;margin-top:4px;">${slot}</div></div>`;
+        const def = ['GK', 'LB', 'CB', 'RB'].includes(slot);   // wing-backs show goal contributions
         const stat = def ? `${p.cleanSheets || 0} CS · ${p.matches || 0} GP` : `${p.goals || 0} G · ${p.assists || 0} A`;
-        return `<div style="width:25%;min-width:0;text-align:center;cursor:pointer;" onclick="viewPlayer('${_jsEscapeSingle(p.key)}')">
+        return `<div style="flex:1;min-width:0;text-align:center;cursor:pointer;" onclick="viewPlayer('${_jsEscapeSingle(p.key)}')">
             <div style="display:inline-block;position:relative;">${_bxiPhoto(p, 48, col)}
                 ${p.avgRating ? `<div style="position:absolute;right:-12px;top:-4px;background:#0a0a0a;border:1px solid ${col};border-radius:6px;padding:0 5px;font-size:9px;font-weight:900;color:${col};line-height:15px;">${_fmtRating(p.avgRating)}</div>` : ''}
                 <div style="position:absolute;left:50%;bottom:-8px;transform:translateX(-50%);background:${col};color:#000;border-radius:5px;padding:0 6px;font-size:8px;font-weight:900;line-height:13px;letter-spacing:.04em;">${BXI_SLOT_LABEL[slot]}</div>
