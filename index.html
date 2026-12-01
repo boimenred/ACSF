@@ -8242,7 +8242,7 @@ async function viewArticle(articleId) {
             : `<div style="position:absolute;top:50%;left:0;right:0;border-top:2px solid ${c};"></div><div style="position:absolute;left:50%;top:50%;width:110px;height:110px;border:2px solid ${c};border-radius:50%;transform:translate(-50%,-50%);"></div>
                <div style="position:absolute;top:0;left:25%;right:25%;height:9%;border:2px solid ${c};border-top:0;"></div><div style="position:absolute;bottom:0;left:25%;right:25%;height:9%;border:2px solid ${c};border-bottom:0;"></div>`;
     }
-    function render(m, home, away, proj) {
+    function render(m, home, away, proj, odds) {
         const horizontal = window.innerWidth >= 900;
         const all = [...(home ? home.xi : []), ...(away ? away.xi : [])];
         // one star only: the top rating, ties broken at random (fixed per match so it doesn't change on redraw)
@@ -8282,6 +8282,7 @@ async function viewArticle(articleId) {
             <div style="display:flex;justify-content:center;align-items:center;gap:18px;font-weight:900;font-size:28px;margin-bottom:${proj ? 4 : 14}px;"><span style="font-size:14px;font-weight:800;">${esc2(m.home)}</span>${proj ? 'vs' : esc2(m.score)}<span style="font-size:14px;font-weight:800;">${esc2(m.away)}</span></div>
             ${proj ? '<div style="text-align:center;font-size:11px;font-weight:900;letter-spacing:.08em;color:#00ff85;margin-bottom:14px;">PROJECTED LINEUP</div>' : ''}
             <div style="display:flex;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap;">${hd(home, m.home, false)}${hd(away, m.away, true)}</div>
+            ${proj ? oddsHTML(odds, m) : ''}
             <div style="position:relative;background:#242424;border:1px solid #333;border-radius:12px;overflow:hidden;display:flex;${horizontal ? 'flex-direction:row;height:640px;' : 'flex-direction:column;height:980px;'}">
                 ${pitchLines(horizontal)}${side(home, 'home')}${side(away, 'away')}
             </div>${subHtml}</div>`;
@@ -8334,6 +8335,113 @@ async function viewArticle(articleId) {
         const avg = xi.reduce((a, p) => a + p.rating, 0) / xi.length;
         return { name: teamName, xi, subs: [], avg, ...shapeOf(xi) };
     }
+    // ---------- odds model (Poisson on form, head-to-head and projected XI quality) ----------
+    function poissonRow(l, n) { const r = [Math.exp(-l)]; for (let k = 1; k <= n; k++) r.push(r[k - 1] * l / k); return r; }
+    function dcTau(i, j, lh, la, rho) {
+        if (i === 0 && j === 0) return 1 - lh * la * rho;
+        if (i === 0 && j === 1) return 1 + lh * rho;
+        if (i === 1 && j === 0) return 1 + la * rho;
+        if (i === 1 && j === 1) return 1 - rho;
+        return 1;
+    }
+    const scoreOf = x => { const mm = String(x.score || '').match(/(\d+)\s*[-–:]\s*(\d+)/); return mm ? [parseInt(mm[1], 10), parseInt(mm[2], 10)] : null; };
+    function gamesOf(key, cutoff) {
+        const out = [];
+        allMatches.forEach(x => {
+            if (x.homeKey !== key && x.awayKey !== key) return;
+            const s = scoreOf(x); if (!s || !(new Date(x.date) < cutoff)) return;
+            const home = x.homeKey === key;
+            out.push({ date: new Date(x.date), gf: home ? s[0] : s[1], ga: home ? s[1] : s[0], home, opp: home ? x.awayKey : x.homeKey, lg: x.league });
+        });
+        return out.sort((a, b) => b.date - a.date);
+    }
+    function leagueAvgs(lg, cutoff) {
+        let n = 0, h = 0, a = 0;
+        allMatches.forEach(x => { if (x.league !== lg) return; const s = scoreOf(x); if (!s || !(new Date(x.date) < cutoff)) return; n++; h += s[0]; a += s[1]; });
+        return n >= 10 ? { home: h / n, away: a / n } : { home: 1.5, away: 1.2 };
+    }
+    function shrunk(games, field, mu, k) {
+        const recent = games.slice(0, 10);
+        let sw = 0, sv = 0;
+        recent.forEach((g, i) => { const w = Math.pow(0.9, i); sw += w; sv += w * g[field]; });
+        return (sv + k * mu) / (sw + k);
+    }
+    function scorerRates(teamName, xi, scale) {
+        const key = _normMatch(canonicalTeamName(teamName));
+        const rows = [];
+        const pool = [];
+        for (const lg of ['PREM', 'LALIGA', 'MLS', 'UCL', 'EUROPA', 'UECL']) Object.values((statsData[lg] && statsData[lg].players) || {}).forEach(p => { if (p && p.name && _normMatch(canonicalTeamName(p.team)) === key) pool.push(p); });
+        xi.forEach(x => {
+            const mine = pool.filter(p => _normMatch(p.name) === _normMatch(x.name));
+            const g = mine.reduce((a, p) => a + (Number(p.goals) || 0), 0), gp = mine.reduce((a, p) => a + (Number(p.matches) || 0), 0);
+            if (gp < 3) return;
+            const rate = (g / gp) * scale;
+            const p = Math.min(0.75, 1 - Math.exp(-rate));
+            if (p > 0.02) rows.push({ name: x.name, p });
+        });
+        return rows.sort((a, b) => b.p - a.p).slice(0, 3);
+    }
+    function computeOdds(m, home, away) {
+        const cutoff = new Date(new Date(m.date).getTime() || Date.now()); cutoff.setHours(0, 0, 0, 0);
+        const hg = gamesOf(m.homeKey, cutoff), ag = gamesOf(m.awayKey, cutoff);
+        if (hg.length < 3 || ag.length < 3) return null;
+        const la = leagueAvgs(m.league, cutoff), mu = (la.home + la.away) / 2;
+        const att = g => shrunk(g, 'gf', mu, 3), def = g => shrunk(g, 'ga', mu, 3);
+        let lh = la.home * (att(hg) / mu) * (def(ag) / mu);
+        let lA = la.away * (att(ag) / mu) * (def(hg) / mu);
+        // head to head (last 5, from the home side's point of view)
+        const h2h = allMatches.filter(x => scoreOf(x) && new Date(x.date) < cutoff && ((x.homeKey === m.homeKey && x.awayKey === m.awayKey) || (x.homeKey === m.awayKey && x.awayKey === m.homeKey)))
+            .sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 5);
+        let h2hW = 0, h2hD = 0, h2hL = 0, gd = 0;
+        h2h.forEach(x => { const s = scoreOf(x), d = x.homeKey === m.homeKey ? s[0] - s[1] : s[1] - s[0]; gd += d; if (d > 0) h2hW++; else if (d < 0) h2hL++; else h2hD++; });
+        if (h2h.length) { const a = Math.max(-2, Math.min(2, gd / h2h.length)) * 0.04 * (h2h.length / 5); lh *= 1 + a; lA *= 1 - a; }
+        // projected XI quality (average recent rating of the likely starters)
+        let xiDiff = 0;
+        if (home && away) { xiDiff = Math.max(-1, Math.min(1, home.avg - away.avg)); lh *= Math.exp(0.10 * xiDiff); lA *= Math.exp(-0.10 * xiDiff); }
+        lh = Math.max(0.2, Math.min(4.5, lh)); lA = Math.max(0.2, Math.min(4.5, lA));
+        // score matrix with a small low-score correction
+        const N = 8, ph = poissonRow(lh, N), pa = poissonRow(lA, N);
+        let pH = 0, pD = 0, pA = 0, over = 0, btts = 0, tot = 0;
+        const scores = [];
+        for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
+            const p = ph[i] * pa[j] * dcTau(i, j, lh, lA, -0.08);
+            tot += p; scores.push({ s: `${i}-${j}`, p });
+            if (i > j) pH += p; else if (i === j) pD += p; else pA += p;
+            if (i + j > 2) over += p; if (i > 0 && j > 0) btts += p;
+        }
+        pH /= tot; pD /= tot; pA /= tot; over /= tot; btts /= tot;
+        scores.forEach(s => s.p /= tot); scores.sort((a, b) => b.p - a.p);
+        const form = g => g.slice(0, 5).map(x => x.gf > x.ga ? 'W' : x.gf < x.ga ? 'L' : 'D').join('');
+        const gfAvg = g => g.slice(0, 10).reduce((a, x) => a + x.gf, 0) / Math.max(1, Math.min(10, g.length));
+        return {
+            lh, la: lA, pH, pD, pA, over, btts, scores: scores.slice(0, 3),
+            form: { home: form(hg), away: form(ag) }, h2h: { n: h2h.length, w: h2hW, d: h2hD, l: h2hL },
+            scorersHome: home ? scorerRates(m.home, home.xi, lh / Math.max(0.5, gfAvg(hg))) : [],
+            scorersAway: away ? scorerRates(m.away, away.xi, lA / Math.max(0.5, gfAvg(ag))) : []
+        };
+    }
+    const dec = p => Math.max(1.01, 1 / (p * 1.06)).toFixed(2);   // 6% bookmaker margin
+    const pct = p => Math.round(p * 100) + '%';
+    function oddsHTML(o, m) {
+        if (!o) return '';
+        const cell = (label, p, accent) => `<div style="flex:1;background:#141414;border:1px solid #232323;border-radius:10px;padding:10px 6px;text-align:center;">
+            <div style="font-size:10px;font-weight:800;color:#888;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${label}</div>
+            <div style="font-size:22px;font-weight:900;color:${accent};margin:2px 0;">${dec(p)}</div>
+            <div style="font-size:10px;color:#666;">${pct(p)}</div></div>`;
+        const mini = (label, p) => `<div style="flex:1;background:#141414;border:1px solid #232323;border-radius:8px;padding:8px 4px;text-align:center;"><div style="font-size:10px;font-weight:800;color:#888;">${label}</div><div style="font-size:15px;font-weight:900;">${dec(p)}</div></div>`;
+        const chips = f => f.split('').map(c => `<span style="display:inline-block;width:18px;height:18px;line-height:18px;border-radius:5px;font-size:10px;font-weight:900;text-align:center;margin-right:3px;background:${c === 'W' ? '#16a34a' : c === 'L' ? '#dc2626' : '#52525b'};color:#fff;">${c}</span>`).join('');
+        const sc = (name, list) => list.length ? `<div style="flex:1;min-width:0;"><div style="font-size:10px;font-weight:800;color:#777;text-transform:uppercase;margin-bottom:6px;">${esc2(name)} to score</div>${list.map(r => `<div style="display:flex;justify-content:space-between;font-size:12px;padding:4px 0;border-bottom:1px solid #1d1d1d;"><span>${esc2(r.name)}</span><b>${dec(r.p)}</b></div>`).join('')}</div>` : '';
+        return `<div style="background:#101010;border:1px solid #232323;border-radius:12px;padding:14px;margin-bottom:14px;">
+            <div style="font-size:11px;font-weight:900;letter-spacing:.08em;color:#00ff85;margin-bottom:10px;">ODDS</div>
+            <div style="display:flex;gap:8px;margin-bottom:8px;">${cell(esc2(m.home), o.pH, '#fff')}${cell('Draw', o.pD, '#fff')}${cell(esc2(m.away), o.pA, '#fff')}</div>
+            <div style="display:flex;gap:8px;margin-bottom:12px;">${mini('Over 2.5', o.over)}${mini('Under 2.5', 1 - o.over)}${mini('BTTS Yes', o.btts)}${mini('BTTS No', 1 - o.btts)}</div>
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:10px;"><span style="color:#888;">Expected goals</span><b>${o.lh.toFixed(2)} - ${o.la.toFixed(2)}</b></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:10px;"><span style="color:#888;">Likely scores</span><span>${o.scores.map(s => `<b>${s.s}</b> <span style="color:#666;">${pct(s.p)}</span>`).join(' &nbsp; ')}</span></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:10px;"><span style="color:#888;">Form</span><span>${chips(o.form.home)} <span style="color:#555;">vs</span> ${chips(o.form.away)}</span></div>
+            ${o.h2h.n ? `<div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:10px;"><span style="color:#888;">Last ${o.h2h.n} meetings</span><span>${esc2(m.home)} ${o.h2h.w}W ${o.h2h.d}D ${o.h2h.l}L</span></div>` : ''}
+            ${(o.scorersHome.length || o.scorersAway.length) ? `<div style="display:flex;gap:18px;margin-top:6px;">${sc(m.home, o.scorersHome)}${sc(m.away, o.scorersAway)}</div>` : ''}
+        </div>`;
+    }
     root.openMatchLineup = async function (idx) {
         const m = allMatches[idx]; if (!m) return;
         let ov = document.getElementById('mlOverlay');
@@ -8350,11 +8458,13 @@ async function viewArticle(articleId) {
         const [home, away] = played
             ? await Promise.all([teamXI(m, m.home), teamXI(m, m.away)])
             : await Promise.all([projectXI(m, m.home), projectXI(m, m.away)]);
-        if (!home && !away) {
+        let odds = null;
+        if (!played) { try { odds = computeOdds(m, home, away); } catch (e) { odds = null; } }
+        if (!home && !away && !odds) {
             ov.innerHTML = `<div style="max-width:560px;margin:0 auto;text-align:center;padding:60px 0;"><div style="color:#888;margin-bottom:16px;">${played ? 'No lineup data for this match' : 'Not enough recent lineups to project this one'}</div><button onclick="closeMatchLineup()" style="background:#1d1d1d;border:1px solid #2a2a2a;color:#ddd;border-radius:8px;padding:8px 18px;font-weight:800;cursor:pointer;">Close</button></div>`;
             return;
         }
-        ov.innerHTML = render(m, home, away, !played);
+        ov.innerHTML = render(m, home, away, !played, odds);
     };
     root.closeMatchLineup = function () { const ov = document.getElementById('mlOverlay'); if (ov) ov.style.display = 'none'; document.body.style.overflow = ''; };
     root.mlOpenPlayer = function (name, team) {
