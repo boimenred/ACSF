@@ -2060,6 +2060,7 @@ function goToStandingsFromTeam(lg) {
 // Format: { league: { 'Matchday Label': { startRow: X, endRow: Y } } }
 const TOTM_CONFIG = {
     PREM: {
+        'Matchday 12': { startRow: 2389, endRow: 2608 },
         'Matchday 11': { startRow: 2169, endRow: 2388 },
         'Matchday 10': { startRow: 1949, endRow: 2168 },
         'Matchday 9': { startRow: 1729, endRow: 1948 },
@@ -2073,6 +2074,7 @@ const TOTM_CONFIG = {
         'Matchday 1': { startRow: 2, endRow: 188 }
     },
     LALIGA: {
+        'Matchday 14': { startRow: 2774, endRow: 2993 },
         'Matchday 13': { startRow: 2554, endRow: 2773 },
         'Matchday 12': { startRow: 2334, endRow: 2553 },
         'Matchday 11': { startRow: 2114, endRow: 2333 },
@@ -5139,7 +5141,7 @@ async function viewPlayer(playerKeyOrName) {
                             <img src="${leagueLogos[lg]}" style="width:32px;height:32px;object-fit:contain;flex-shrink:0;">
                             <div style="flex:1;">
                                 <div style="font-size:13px;font-weight:900;">${leagueNames[lg]}</div>
-                                <div style="font-size:11px;color:#666;margin-top:2px;">2025/2026</div>
+                                <div style="font-size:11px;color:#666;margin-top:2px;">2026/2027</div>
                             </div>
                         </div>
                         <div style="display:flex;gap:16px;align-items:center;">
